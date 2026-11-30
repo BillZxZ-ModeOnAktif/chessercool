@@ -1,0 +1,285 @@
+import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Menu, nativeImage, protocol, screen, session, shell, type IpcMainInvokeEvent, type OpenDialogOptions } from 'electron';
+import { autoUpdater } from 'electron-updater';
+import { readFile, stat, writeFile } from 'node:fs/promises';
+import { cpus } from 'node:os';
+import { basename, join } from 'node:path';
+import { z } from 'zod';
+import { checkCaptureSource } from '../shared/captureGuard';
+import { analysisRequestSchema, captureGrabSchema, historyAddSchema, isAllowedExternalUrl, savePgnSchema, templateSetSchema } from '../shared/ipc';
+import type { AppInfo, CaptureSource, EngineStatus, UpdateEvent } from '../shared/types';
+import repoConfig from '../repo.config.json';
+import { APP_ORIGIN, APP_SCHEME, mimeFor, resolveAppFile } from './appProtocol';
+import { Database } from './db';
+import { bundledEngineDir, EngineService } from './engineService';
+import { createLogger } from './logger';
+import { SettingsStore, TemplateStore } from './store';
+import { UpdaterService, validateRepo, type UpdaterLike } from './updater';
+
+// ------------------------------------------------------------------ bootstrap
+
+const isDev = !!process.env.CVA_DEV_URL;
+const userData = app.getPath('userData'); // %APPDATA%\Chess Vision AI — never inside the install directory
+const logger = createLogger({ dir: join(userData, 'logs'), level: isDev ? 'debug' : 'info', console: isDev }, 'main');
+const repoUrl = `https://github.com/${repoConfig.owner}/${repoConfig.repo}`;
+
+process.on('uncaughtException', (e) => logger.error('uncaughtException', { message: e.message, stack: e.stack }));
+process.on('unhandledRejection', (e) => logger.error('unhandledRejection', { message: String(e) }));
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+}
+
+let win: BrowserWindow | null = null;
+let settings: SettingsStore;
+let db: Database;
+let templates: TemplateStore;
+let engine: EngineService;
+let updater: UpdaterService;
+let customEnginePath: string | null = null;
+
+const distDir = join(app.getAppPath(), 'dist');
+const appUrl = isDev ? process.env.CVA_DEV_URL! : `${APP_ORIGIN}/index.html`;
+
+// Must run before the app is ready: the renderer is served from a private, secure app:// origin (see appProtocol.ts).
+protocol.registerSchemesAsPrivileged([{ scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
+
+function send(channel: string, payload: unknown): void {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+}
+
+// ------------------------------------------------------------------ window
+
+function csp(): string {
+  const dev = isDev ? ' ws://localhost:5173 http://localhost:5173' : '';
+  return [
+    "default-src 'self'",
+    `script-src 'self'${isDev ? " 'unsafe-inline'" : ''}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    `connect-src 'self'${dev}`,
+    "worker-src 'self' blob:",
+    "object-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
+  ].join('; ');
+}
+
+function createWindow(): void {
+  win = new BrowserWindow({
+    width: 1440, height: 900, minWidth: 1100, minHeight: 720,
+    backgroundColor: '#0e1116', show: false, title: 'Chess Vision AI',
+    webPreferences: {
+      preload: join(__dirname, 'preload.js'),
+      contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true,
+      allowRunningInsecureContent: false, spellcheck: false, devTools: isDev || !app.isPackaged,
+    },
+  });
+  win.once('ready-to-show', () => win?.show());
+  win.on('closed', () => { win = null; });
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (isAllowedExternalUrl(url, repoUrl)) void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(isDev ? process.env.CVA_DEV_URL! : `${APP_ORIGIN}/`)) e.preventDefault(); });
+  win.webContents.on('render-process-gone', (_e, d) => {
+    logger.error('renderer gone', { reason: d.reason });
+    if (d.reason !== 'clean-exit' && win && !win.isDestroyed()) {
+      win.webContents.reload(); // recover from a renderer crash without losing the main process (and the engine)
+    }
+  });
+  void win.loadURL(appUrl);
+}
+
+// ------------------------------------------------------------------ IPC plumbing
+
+function trusted(e: IpcMainInvokeEvent): boolean {
+  const url = e.senderFrame?.url ?? '';
+  return url.startsWith(isDev ? process.env.CVA_DEV_URL! : `${APP_ORIGIN}/`);
+}
+
+/** Register a handler that rejects untrusted senders and validates its arguments. Errors reach the renderer as readable messages. */
+function handle<A extends z.ZodType | null, R>(channel: string, schema: A, fn: (arg: A extends z.ZodType ? z.infer<A> : void, e: IpcMainInvokeEvent) => R | Promise<R>): void {
+  ipcMain.handle(channel, async (e, raw) => {
+    if (!trusted(e)) { logger.warn('blocked IPC from untrusted frame', { channel }); throw new Error('Untrusted sender'); }
+    try {
+      const arg = schema ? schema.parse(raw) : undefined;
+      return await fn(arg as never, e);
+    } catch (err) {
+      const msg = err instanceof z.ZodError ? `Invalid request for ${channel}` : (err as Error).message;
+      logger.warn('ipc error', { channel, message: msg });
+      throw new Error(msg);
+    }
+  });
+}
+
+function appInfo(): AppInfo {
+  return {
+    name: app.getName(), version: app.getVersion(), repositoryUrl: repoUrl, platform: `${process.platform} ${process.arch}`,
+    userDataDir: userData, packaged: app.isPackaged, updaterConfigured: !validateRepo(repoConfig) && app.isPackaged,
+  };
+}
+
+function registerIpc(): void {
+  handle('app:info', null, () => appInfo());
+  handle('app:openExternal', z.string().max(500), async (url) => {
+    if (!isAllowedExternalUrl(url, repoUrl)) return false;
+    await shell.openExternal(url);
+    return true;
+  });
+  handle('app:openLogFolder', null, async () => { await shell.openPath(join(userData, 'logs')); });
+
+  handle('settings:get', null, () => settings.get());
+  handle('settings:update', z.record(z.string(), z.unknown()), (patch) => {
+    const next = settings.update(patch);
+    engine.applyConfig();
+    updater.applySettings();
+    return next;
+  });
+  handle('settings:reset', null, () => settings.reset());
+
+  handle('engine:status', null, () => engine.status());
+  handle('engine:start', null, () => engine.start());
+  handle('engine:restart', null, () => engine.restart());
+  handle('engine:analyze', analysisRequestSchema, (req) => engine.analyze(req));
+  handle('engine:stop', null, () => engine.stop());
+  handle('engine:chooseExecutable', null, async (): Promise<EngineStatus | null> => {
+    if (!win) return null;
+    const opts: OpenDialogOptions = {
+      title: 'Choose a UCI chess engine', properties: ['openFile'],
+      filters: process.platform === 'win32' ? [{ name: 'Engine executable', extensions: ['exe', 'js'] }, { name: 'All files', extensions: ['*'] }] : [{ name: 'All files', extensions: ['*'] }],
+    };
+    const r = await dialog.showOpenDialog(win, opts);
+    if (r.canceled || !r.filePaths[0]) return null;
+    const p = r.filePaths[0];
+    if (!(await stat(p)).isFile()) throw new Error('That is not a file.');
+    customEnginePath = p;
+    db.setKv('customEnginePath', p);
+    const st = await engine.restart();
+    if (st.state !== 'ready') { customEnginePath = null; db.setKv('customEnginePath', ''); void engine.restart(); throw new Error(st.message ?? 'That program did not respond as a UCI engine.'); }
+    return st;
+  });
+  handle('engine:useBundled', null, async () => { customEnginePath = null; db.setKv('customEnginePath', ''); return engine.restart(); });
+
+  handle('files:openPgn', null, async () => {
+    if (!win) return null;
+    const r = await dialog.showOpenDialog(win, { title: 'Import PGN', properties: ['openFile'], filters: [{ name: 'PGN', extensions: ['pgn', 'txt'] }] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    const p = r.filePaths[0];
+    if ((await stat(p)).size > 20 * 1024 * 1024) throw new Error('That file is larger than 20 MB.');
+    return { name: basename(p), text: await readFile(p, 'utf8') };
+  });
+  handle('files:savePgn', savePgnSchema, async ({ text, suggestedName }) => {
+    if (!win) return false;
+    const r = await dialog.showSaveDialog(win, { title: 'Export PGN', defaultPath: suggestedName.replace(/[\\/:*?"<>|]/g, '_') || 'game.pgn', filters: [{ name: 'PGN', extensions: ['pgn'] }] });
+    if (r.canceled || !r.filePath) return false;
+    await writeFile(r.filePath, text, 'utf8');
+    return true;
+  });
+  handle('files:openImage', null, async () => {
+    if (!win) return null;
+    const r = await dialog.showOpenDialog(win, { title: 'Import screenshot', properties: ['openFile'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp'] }] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    const p = r.filePaths[0];
+    if ((await stat(p)).size > 25 * 1024 * 1024) throw new Error('That image is larger than 25 MB.');
+    return { name: basename(p), bytes: new Uint8Array(await readFile(p)) };
+  });
+
+  handle('capture:listSources', null, async (): Promise<CaptureSource[]> => {
+    const srcs = await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: 240, height: 150 }, fetchWindowIcons: false });
+    return srcs.map((s) => ({ id: s.id, name: s.name, kind: s.id.startsWith('screen') ? 'screen' : 'window', thumbnail: s.thumbnail.toDataURL() }));
+  });
+  handle('capture:grab', captureGrabSchema, async ({ sourceId, attested }) => {
+    const d = screen.getPrimaryDisplay();
+    const size = { width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor) };
+    const srcs = await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: size, fetchWindowIcons: false });
+    const src = srcs.find((s) => s.id === sourceId);
+    if (!src) throw new Error('That window is no longer available.');
+    // Whole-screen capture cannot be title-checked, so it is only allowed for windows. See docs/FAIR-PLAY.md.
+    if (src.id.startsWith('screen')) throw new Error('Choose a specific browser window showing an analysis board; whole-screen capture is not supported.');
+    const g = checkCaptureSource(src.name, attested);
+    if (!g.allowed) throw new Error(g.reason);
+    const img = src.thumbnail;
+    if (img.isEmpty()) throw new Error('The window could not be captured (is it minimised?).');
+    return { name: src.name, bytes: new Uint8Array(img.toPNG()) };
+  });
+
+  handle('history:list', null, () => db.listHistory(50));
+  handle('history:add', historyAddSchema, (e) => db.addHistory({ ...e, pgn: e.pgn ?? null }));
+  handle('history:remove', z.number().int(), (id) => db.removeHistory(id));
+  handle('history:clear', null, () => db.clearHistory());
+
+  handle('templates:load', null, () => templates.load());
+  handle('templates:save', templateSetSchema, (set) => templates.save(set));
+  handle('templates:clear', null, () => templates.clear());
+
+  handle('updater:check', null, () => updater.check());
+  handle('updater:download', null, () => updater.download());
+  handle('updater:install', null, () => updater.install());
+}
+
+// ------------------------------------------------------------------ lifecycle
+
+async function boot(): Promise<void> {
+  settings = new SettingsStore(userData, cpus().length);
+  db = new Database(join(userData, 'chessvision.db'));
+  templates = new TemplateStore(userData);
+  const saved = db.getKv('customEnginePath');
+  customEnginePath = saved ? saved : null;
+
+  engine = new EngineService({
+    engineDir: bundledEngineDir({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath() }),
+    nodeExecutable: process.execPath,
+    getSettings: () => settings.get(),
+    getCustomPath: () => customEnginePath,
+    logger,
+  });
+  engine.on('status', (s) => send('engine:status:event', s));
+  engine.on('update', (u) => send('engine:update:event', u));
+  engine.on('result', (r) => send('engine:result:event', r));
+
+  updater = new UpdaterService({
+    updater: autoUpdater as unknown as UpdaterLike,
+    currentVersion: app.getVersion(),
+    isPackaged: app.isPackaged,
+    repo: repoConfig,
+    getSettings: () => settings.get().updates,
+    emit: (e: UpdateEvent) => send('updater:event', e),
+    logger,
+  });
+
+  registerIpc();
+  createWindow();
+  void engine.start();
+  if (settings.get().updates.checkOnStartup) setTimeout(() => void updater.check(), 8000);
+  logger.info('app started', { version: app.getVersion(), packaged: app.isPackaged, platform: process.platform });
+}
+
+app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+
+app.whenReady().then(() => {
+  // Deny every permission request (camera, geolocation, notifications…). The app needs none.
+  session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+  session.defaultSession.webRequest.onHeadersReceived((details, cb) => {
+    cb({ responseHeaders: { ...details.responseHeaders, 'Content-Security-Policy': [csp()] } });
+  });
+  protocol.handle(APP_SCHEME, async (request) => {
+    const file = resolveAppFile(distDir, request.url);
+    if (!file) return new Response('Not found', { status: 404 });
+    try {
+      const body = await readFile(file);
+      return new Response(new Uint8Array(body), { headers: { 'content-type': mimeFor(file), 'content-security-policy': csp(), 'x-content-type-options': 'nosniff' } });
+    } catch {
+      return new Response('Not found', { status: 404 });
+    }
+  });
+  Menu.setApplicationMenu(null);
+  void nativeImage; // reserved for a tray icon
+  return boot();
+}).catch((e) => {
+  logger.error('boot failed', { message: (e as Error).message });
+  dialog.showErrorBox('Chess Vision AI could not start', (e as Error).message);
+  app.exit(1);
+});
+
+app.on('window-all-closed', () => { app.quit(); });
+app.on('before-quit', () => { try { engine?.dispose(); db?.close(); } catch { /* ignore */ } });
+app.on('activate', () => { if (!win) createWindow(); });

@@ -1,0 +1,68 @@
+{
+  "name": "chess-vision-ai",
+  "productName": "Chess Vision AI",
+  "version": "1.0.0",
+  "description": "Professional desktop chess analyzer: Stockfish 19, chessboard recognition from screenshots, MultiPV variation explorer.",
+  "author": "Chess Vision AI contributors",
+  "license": "GPL-3.0-or-later",
+  "main": "dist-electron/electron/main.js",
+  "homepage": "https://github.com/OWNER/chess-vision-ai",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OWNER/chess-vision-ai.git"
+  },
+  "bugs": {
+    "url": "https://github.com/OWNER/chess-vision-ai/issues"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "npm run build:electron && concurrently -k \"vite\" \"wait-on tcp:5173 && cross-env CVA_DEV_URL=http://localhost:5173 electron .\"",
+    "build:renderer": "vite build",
+    "build:electron": "tsc -p tsconfig.electron.json",
+    "build": "npm run prepare:engine && npm run build:renderer && npm run build:electron",
+    "start": "electron .",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.electron.json --noEmit",
+    "test": "vitest run",
+    "test:real-engine": "cross-env CVA_REAL_ENGINE=1 vitest run tests/engine.real.test.ts",
+    "prepare:engine": "node scripts/prepare-engine.mjs",
+    "bake:templates": "tsx scripts/bake-templates.ts",
+    "gen:icon": "node scripts/gen-icon.mjs",
+    "licenses": "node scripts/collect-licenses.mjs",
+    "configure:repo": "node scripts/configure-repo.mjs",
+    "dist": "npm run build && electron-builder --config electron-builder.config.cjs --win nsis --x64 --publish never",
+    "release:metadata": "node scripts/release-metadata.mjs",
+    "ui:mock": "vite build --mode uitest --outDir dist-uitest"
+  },
+  "dependencies": {
+    "chess.js": "^1.4.0",
+    "electron-updater": "^6.8.11",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^22.19.0",
+    "@types/pngjs": "^6.0.5",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "chessground": "^9.2.1",
+    "concurrently": "^10.0.7",
+    "cross-env": "^10.1.0",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "pngjs": "^7.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "stockfish": "19.0.1",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2",
+    "wait-on": "^9.0.0"
+  }
+}

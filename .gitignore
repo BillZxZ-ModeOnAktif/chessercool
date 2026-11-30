@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-electron/
+dist-uitest/
+release/
+resources/engine/
+*.log
+.DS_Store
+.env
+coverage/
