@@ -8,7 +8,7 @@
  */
 import { defaultSettings } from '../../shared/settings';
 import type { CvaApi } from '../../shared/ipc';
-import type { AppSettings, CaptureSource, EngineStatus, HistoryEntry } from '../../shared/types';
+import type { AppSettings, CaptureSource, EngineStatus, HistoryEntry, UpdateEvent } from '../../shared/types';
 
 interface MockCapture { sources?: CaptureSource[]; state?: 'ok' | 'gone' | 'minimized'; frameB64?: string; width?: number; height?: number }
 const mockCapture = (): MockCapture => (window as unknown as { __cvaMock?: MockCapture }).__cvaMock ?? {};
@@ -20,7 +20,7 @@ export function installMockApi(): void {
   const noop = () => () => undefined;
   const bridge = (window as unknown as { __cvaBridge?: string }).__cvaBridge ?? null;
   const api: CvaApi = {
-    app: { info: async () => ({ name: 'Chess Vision AI', version: '0.0.0-uitest', repositoryUrl: 'https://github.com/OWNER/chess-vision-ai', platform: 'uitest', userDataDir: '(none)', packaged: false, updaterConfigured: false }), openExternal: async () => false, openLogFolder: async () => undefined },
+    app: { info: async () => ({ name: 'Chess Vision AI', version: '0.0.0-uitest', repositoryUrl: 'https://github.com/OWNER/chessercool', platform: 'uitest', userDataDir: '(none)', packaged: false, updaterConfigured: false }), openExternal: async () => false, openLogFolder: async () => undefined },
     settings: {
       get: async () => settings,
       update: async (patch) => { settings = JSON.parse(JSON.stringify({ ...settings, ...Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, { ...(settings as unknown as Record<string, object>)[k], ...(v as object) }])) })) as AppSettings; return settings; },
@@ -52,7 +52,7 @@ export function installMockApi(): void {
       clear: async () => { history = []; },
     },
     templates: { load: async () => null, save: async () => undefined, clear: async () => undefined },
-    updater: { check: async () => undefined, download: async () => undefined, install: async () => false, onEvent: noop },
+    updater: mockUpdater(),
   };
   (window as unknown as { cva: CvaApi }).cva = api;
 }
@@ -73,5 +73,33 @@ function bridged(base: string, fallback: () => EngineStatus): CvaApi['engine'] {
     analyze: async (req) => (await post('/analyze', req)).id as number,
     stop: async () => { await post('/stop'); },
     onStatus: sub('status'), onUpdate: sub('update'), onResult: sub('result'),
+  };
+}
+
+/**
+ * UI-test updater: plays a scripted sequence of updater events defined by `window.__cvaUpdater` ({ latest, failDownload }) so the
+ * Settings panel can be checked in a browser. Nothing is downloaded or installed.
+ */
+function mockUpdater(): CvaApi['updater'] {
+  const cfg = () => (window as unknown as { __cvaUpdater?: { latest?: string; failDownload?: boolean } }).__cvaUpdater;
+  const subs = new Set<(e: UpdateEvent) => void>();
+  const emit = (e: UpdateEvent) => subs.forEach((f) => f(e));
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  let failedOnce = false;
+  return {
+    check: async () => {
+      const c = cfg(); emit({ type: 'checking' }); await wait(150);
+      if (c?.latest) emit({ type: 'available', version: c.latest, currentVersion: '0.0.0-uitest', releaseNotes: 'UI test notes' });
+      else emit({ type: 'not-available', currentVersion: '0.0.0-uitest' });
+    },
+    download: async () => {
+      const c = cfg();
+      for (const p of [20, 60]) { emit({ type: 'progress', percent: p, bytesPerSecond: 1e6, transferred: p * 1000, total: 100000 }); await wait(150); }
+      if (c?.failDownload && !failedOnce) { failedOnce = true; emit({ type: 'error', message: 'Could not reach GitHub. Check your internet connection and try again.' }); return; }
+      emit({ type: 'downloaded', version: c?.latest ?? '0.0.0' });
+    },
+    install: async () => true,
+    history: async () => [{ version: '0.9.0', from: '0.8.0', at: '2026-01-01T00:00:00Z', outcome: 'installed' }, { version: '1.0.0', from: '0.9.0', at: '2026-02-01T00:00:00Z', outcome: 'failed', note: 'The app is still on 0.9.0; the installer did not finish. Your settings and history were not touched.' }],
+    onEvent: (cb) => { subs.add(cb); return () => { subs.delete(cb); }; },
   };
 }

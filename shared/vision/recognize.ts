@@ -39,9 +39,9 @@ export interface RecognizeOptions {
 
 /** Locate the board and classify all 64 squares. Pure function over pixels. */
 export function recognizeBoard(img: RGBAImage, opts: RecognizeOptions): RecognitionResult {
-  let detection: BoardDetection | null = null;
-  let rect: Rect | null = null;
-  let light: RGB | null = null, dark: RGB | null = null;
+  let detection: BoardDetection;
+  let rect: Rect;
+  let light: RGB, dark: RGB;
 
   if (opts.rect) {
     const g = gridScore(img, opts.rect);
@@ -53,9 +53,10 @@ export function recognizeBoard(img: RGBAImage, opts: RecognizeOptions): Recognit
       return { detection, rect, light, dark, squares: [], styleDistance: null, unfamiliarStyle: false, error: 'The selected rectangle does not look like a chessboard.' };
     }
   } else {
-    detection = detectBoard(img);
-    if (!detection) return { detection: null, rect: null, light: null, dark: null, squares: [], styleDistance: null, unfamiliarStyle: false, error: 'No chessboard was found in this image.' };
-    rect = detection.rect; light = detection.light; dark = detection.dark;
+    const found = detectBoard(img);
+    if (!found) return { detection: null, rect: null, light: null, dark: null, squares: [], styleDistance: null, unfamiliarStyle: false, error: 'No chessboard was found in this image.' };
+    detection = found;
+    rect = found.rect; light = found.light; dark = found.dark;
   }
 
   const squares: SquareRecognition[] = [];

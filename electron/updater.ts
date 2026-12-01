@@ -51,6 +51,8 @@ export interface UpdaterDeps {
   repo: RepoConfig;
   getSettings: () => AppSettings['updates'];
   emit: (e: UpdateEvent) => void;
+  /** Called just before the installer is launched, so the attempt can be recorded and checked after the restart. */
+  onInstall?: (version: string) => void;
   logger?: Logger;
 }
 
@@ -129,6 +131,7 @@ export class UpdaterService {
   install(): boolean {
     if (this.state !== 'downloaded') return false;
     this.log.info('installing update', { version: this.offered });
+    try { this.d.onInstall?.(this.offered ?? ''); } catch (e) { this.log.warn('could not record install attempt', { message: (e as Error).message }); }
     this.d.updater.quitAndInstall(false, true);
     return true;
   }

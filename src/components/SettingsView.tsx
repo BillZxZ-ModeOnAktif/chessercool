@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+import type { UpdateHistoryEntry } from '../../shared/updateHistory';
 import { api } from '../lib/api';
 import { toast } from '../lib/actions';
 import { useT } from '../lib/i18n';
@@ -11,14 +13,29 @@ export function SettingsView() {
   const d = useDispatch();
   const t = useT();
   const cfg = s.settings;
+  const ui = s.updateInfo;
+  const [history, setHistory] = useState<UpdateHistoryEntry[]>([]);
+  const busy = ui.status === 'checking' || ui.status === 'downloading';
+  const checkNow = () => api.updater.check().catch((err: Error) => toast(d, 'bad', err.message));
+  // Opening Settings checks GitHub Releases (at most every 5 minutes, and never while a download is in progress).
+  useEffect(() => {
+    if (ui.status === 'never' || (ui.status !== 'checking' && ui.status !== 'downloading' && ui.status !== 'downloaded' && ui.status !== 'disabled' && (ui.checkedAt === null || Date.now() - ui.checkedAt > 5 * 60_000))) void checkNow();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => { api.updater.history().then(setHistory).catch(() => undefined); }, [ui.status]);
   if (!cfg) return null;
+  const statusText = ({
+    never: t('st_never'), checking: t('st_checking'), uptodate: t('st_uptodate'), available: t('st_available'),
+    downloading: t('st_downloading', { p: Math.round(ui.percent) }), downloaded: t('st_downloaded'), error: t('st_error'), disabled: t('st_disabled'),
+  } as const)[ui.status];
+  // A failed download leaves the update offered: the button becomes "Retry download".
+  const canDownload = ui.status === 'available' || (ui.status === 'error' && ui.latest !== null && ui.latest !== s.info?.version);
   const e = cfg.engine, o = cfg.overlay, u = cfg.ui, up = cfg.updates;
   const save = async (patch: SettingsPatch) => {
     try { d({ type: 'settings', settings: await api.settings.update(patch) }); } catch (err) { toast(d, 'bad', (err as Error).message); }
   };
   const eng = s.engine;
   const maxThreads = eng.maxThreads ?? 16;
-  const upd = s.updateEvent;
 
   return (
     <div className="min-h-0 flex-1 overflow-auto p-6" data-testid="settings">
@@ -79,24 +96,52 @@ export function SettingsView() {
           </div>
         </Section>
 
-        <Section title={t('settings_updates')} icon="download">
-          <div className="mb-2 text-sm text-mute">{t('version')}: <span className="mono text-fg">{s.info?.version}</span>{s.info && !s.info.packaged && <span className="chip ml-2">dev</span>}</div>
-          <Toggle label={t('check_startup')} checked={up.checkOnStartup} onChange={(v) => save({ updates: { checkOnStartup: v } })} />
-          <Toggle label={t('auto_download')} checked={up.autoDownload} onChange={(v) => save({ updates: { autoDownload: v } })} />
-          <Toggle label={t('allow_prerelease')} checked={up.allowPrerelease} onChange={(v) => save({ updates: { allowPrerelease: v } })} hint="Pre-releases are only offered if you opt in. Updates never downgrade the app." />
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <button className="btn" onClick={() => api.updater.check().catch((err: Error) => toast(d, 'bad', err.message))} disabled={upd?.type === 'checking'}><Icon name="refresh" size={14} className={upd?.type === 'checking' ? 'spin' : ''} />{t('check_now')}</button>
-            <span className="text-sm text-mute" data-testid="update-status">
-              {upd?.type === 'not-available' && t('update_none')}
-              {upd?.type === 'available' && t('update_available', { v: upd.version, c: upd.currentVersion })}
-              {upd?.type === 'disabled' && t('update_disabled', { r: upd.reason })}
-              {upd?.type === 'error' && <span className="text-bad">{upd.message}</span>}
-            </span>
-          </div>
-        </Section>
-
         <Section title={t('settings_app')} icon="gear">
-          <dl className="grid grid-cols-[8rem_1fr] gap-y-2 text-sm">
+          <div data-testid="app-section">
+            <dl className="grid grid-cols-[8rem_1fr] gap-y-2 text-sm">
+              <dt className="text-mute">{t('app_current')}</dt>
+              <dd className="mono" data-testid="ver-current">{s.info?.version ?? '–'}{s.info && !s.info.packaged && <span className="chip ml-2">dev</span>}</dd>
+              <dt className="text-mute">{t('app_latest')}</dt>
+              <dd className="mono" data-testid="ver-latest">{ui.latest ?? '–'}</dd>
+              <dt className="text-mute">{t('update_status')}</dt>
+              <dd data-testid="update-status" className={ui.status === 'error' ? 'text-bad' : ui.status === 'available' || ui.status === 'downloaded' ? 'text-good' : 'text-fg'}>
+                {statusText}
+                {ui.checkedAt && ui.status !== 'checking' && <span className="ml-2 text-xs text-faint">{t('update_checked', { t: new Date(ui.checkedAt).toLocaleTimeString() })}</span>}
+              </dd>
+            </dl>
+            {ui.status === 'downloading' && (
+              <div className="mt-2" data-testid="update-progress"><div className="h-1.5 overflow-hidden rounded bg-panel2"><div className="h-full bg-accent transition-all" style={{ width: `${ui.percent}%` }} /></div></div>
+            )}
+            {ui.error && <p className="mt-2 text-xs text-bad" data-testid="update-error">{ui.error}</p>}
+            {ui.status === 'disabled' && ui.reason && <p className="mt-2 text-xs text-warn">{ui.reason}</p>}
+            {ui.status === 'available' && ui.notes && <details className="mt-2 text-xs text-mute"><summary className="cursor-pointer">{t('update_notes')}</summary><pre className="mt-1 whitespace-pre-wrap">{ui.notes}</pre></details>}
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button className="btn" data-testid="update-check" disabled={busy || ui.status === 'disabled'} onClick={checkNow}><Icon name="refresh" size={14} className={ui.status === 'checking' ? 'spin' : ''} />{t('check_now')}</button>
+              <button className="btn" data-testid="update-download" disabled={!canDownload} onClick={() => api.updater.download().catch((err: Error) => toast(d, 'bad', err.message))}><Icon name="download" size={14} />{ui.status === 'error' ? t('update_retry') : t('update_download')}</button>
+              <button className="btn btn-primary" data-testid="update-install" disabled={ui.status !== 'downloaded'} onClick={() => api.updater.install().catch((err: Error) => toast(d, 'bad', err.message))}>{t('update_install')}</button>
+            </div>
+            <p className="mt-3 text-[11px] leading-snug text-faint">{t('update_policy')}</p>
+            <p className="mt-1 text-[11px] leading-snug text-faint">{t('update_unsigned')}</p>
+          </div>
+
+          <div className="mt-3 border-t border-line pt-2">
+            <Toggle label={t('check_startup')} checked={up.checkOnStartup} onChange={(v) => save({ updates: { checkOnStartup: v } })} />
+            <Toggle label={t('auto_download')} checked={up.autoDownload} onChange={(v) => save({ updates: { autoDownload: v } })} />
+            <Toggle label={t('allow_prerelease')} checked={up.allowPrerelease} onChange={(v) => save({ updates: { allowPrerelease: v } })} hint="Pre-releases are only offered if you opt in. Updates never downgrade the app." />
+          </div>
+
+          <div className="mt-3 border-t border-line pt-2" data-testid="update-history">
+            <div className="mb-1 text-[10px] uppercase tracking-wide text-faint">{t('update_history')}</div>
+            {history.length === 0 && <p className="text-xs text-mute">{t('update_history_empty')}</p>}
+            <ul className="space-y-1 text-xs">
+              {history.slice(0, 5).map((h, i) => (
+                <li key={i}><span className="mono">{h.from} → {h.version}</span> <span className={h.outcome === 'failed' || h.outcome === 'interrupted' ? 'text-bad' : h.outcome === 'installed' ? 'text-good' : 'text-mute'}>{t(`hist_${h.outcome}` as never)}</span>
+                  <span className="ml-1 text-faint">{new Date(h.at).toLocaleString()}</span>{h.note && <div className="text-faint">{h.note}</div>}</li>
+              ))}
+            </ul>
+          </div>
+
+          <dl className="mt-4 grid grid-cols-[8rem_1fr] gap-y-2 border-t border-line pt-3 text-sm">
             <dt className="text-mute">{t('repository')}</dt>
             <dd><button className="text-accent hover:underline" onClick={() => s.info && api.app.openExternal(s.info.repositoryUrl)}>{s.info?.repositoryUrl}</button></dd>
             <dt className="text-mute">{t('data_folder')}</dt><dd className="mono break-all text-xs selectable">{s.info?.userDataDir}</dd>

@@ -4,8 +4,8 @@
 Windows 10 or 11, 64-bit. Roughly 400 MB of free disk space. No administrator rights are needed for a per-user install.
 
 ## Install
-1. Download `CHESS-VISION-AI-Setup-x.x.x.exe` from the **Releases** page of the project's GitHub repository.
-2. (Optional) Compare its hash with `SHA256SUMS.txt` from the same release: `Get-FileHash .\CHESS-VISION-AI-Setup-1.0.0.exe -Algorithm SHA256`.
+1. Download `ChessVisionAI-Setup-x.x.x.exe` from the **Releases** page of the project's GitHub repository.
+2. (Optional) Compare its hash with `SHA256SUMS.txt` from the same release: `Get-FileHash .\ChessVisionAI-Setup-1.0.0.exe -Algorithm SHA256`.
 3. Run the installer. If Windows SmartScreen shows *"Windows protected your PC"*, see [CODE-SIGNING.md](CODE-SIGNING.md): the installer is unsigned. Choose **More info → Run anyway** only if you downloaded it from the official release page.
 4. Choose the install folder and whether to create a desktop shortcut. A Start-menu entry is always created.
 

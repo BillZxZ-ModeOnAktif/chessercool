@@ -25,7 +25,14 @@ Green = best move, blue = alternatives, red dashed = what the opponent would pla
 `←` `→` previous/next move · `Home` start · `End` end of line · `F` flip board · `Esc` closes a dialog.
 
 ## Live capture (analysis boards and finished games only)
-Open a Chess.com analysis board or a game review in your browser, open **Live capture**, tick the confirmation that this is not a game in progress, choose the browser window and press **Capture now** or enable **Follow changes automatically**. New positions are read and moves are added to the move list; unchanged boards are ignored. If a reading is uncertain, capture pauses and offers **Review**. Windows whose title looks like live play are refused ([FAIR-PLAY.md](FAIR-PLAY.md)). Opening *Review* closes the capture panel; reopen it afterwards.
+1. Open the analysis board or a game review in your browser and make that tab the **active** one (the window title is the active tab's title).
+2. In **Live capture** tick the confirmation, press **Refresh sources** and pick the browser window. Whole screens are listed but cannot be chosen.
+3. Press **Test capture**. It checks, in order: the source exists, it is a window, it can be captured, the page is an analysis/review page, the picture is large enough, and a board is found. A failure says what is wrong and how to fix it, and the preview shows what was captured with the board outlined.
+4. Press **Start capture**. One frame is processed at a time at the interval set in Settings. If the browser is restarted the panel looks for the same page again; if the window is minimised it waits.
+5. **Reset session** (or **New / reset**) clears the game, cached analysis and capture tracking, e.g. after testing a finished game.
+
+## Train vs engine and Game review
+See [TRAINING.md](TRAINING.md).
 
 ## Settings
 Engine (search limit, depth/time, MultiPV, threads, hash, auto-analyse, lite engine, custom UCI engine), board and overlay, language, theme, updates, log folder, reset to defaults.

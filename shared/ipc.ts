@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { AnalysisRequest, AnalysisResult, AnalysisUpdate, AppInfo, AppSettings, CaptureFrame, CaptureSource, EngineStatus, HistoryEntry, UpdateEvent } from './types';
+import type { UpdateHistoryEntry } from './updateHistory';
 import type { SettingsPatch } from './settings';
 import type { SerializedTemplateSet } from './vision/classify';
 
@@ -51,6 +52,7 @@ export interface CvaApi {
     check(): Promise<void>;
     download(): Promise<void>;
     install(): Promise<boolean>;
+    history(): Promise<UpdateHistoryEntry[]>;
     onEvent(cb: (e: UpdateEvent) => void): () => void;
   };
 }

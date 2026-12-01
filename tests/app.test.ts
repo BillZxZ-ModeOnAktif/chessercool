@@ -144,8 +144,8 @@ describe('semver and update policy', () => {
   });
 
   it('validates the GitHub repository configuration', () => {
-    expect(validateRepo({ owner: 'someone', repo: 'chess-vision-ai' })).toBeNull();
-    expect(validateRepo({ owner: 'OWNER', repo: 'chess-vision-ai' })).toMatch(/configure/);
+    expect(validateRepo({ owner: 'someone', repo: 'chessercool' })).toBeNull();
+    expect(validateRepo({ owner: 'OWNER', repo: 'chessercool' })).toMatch(/configure/);
     expect(validateRepo({ owner: 'a/b', repo: 'x' })).toMatch(/not configured correctly/);
     expect(validateRepo({ owner: 'evil.com/', repo: '..' })).toMatch(/not configured correctly/);
   });
@@ -167,7 +167,7 @@ function service(over: Partial<{ isPackaged: boolean; current: string; owner: st
   const events: UpdateEvent[] = [];
   const svc = new UpdaterService({
     updater: u, currentVersion: over.current ?? '1.0.0', isPackaged: over.isPackaged ?? true,
-    repo: { owner: over.owner ?? 'someone', repo: 'chess-vision-ai' },
+    repo: { owner: over.owner ?? 'someone', repo: 'chessercool' },
     getSettings: () => ({ checkOnStartup: true, autoDownload: over.auto ?? false, allowPrerelease: over.pre ?? false }),
     emit: (e) => events.push(e),
   });
@@ -177,7 +177,7 @@ function service(over: Partial<{ isPackaged: boolean; current: string; owner: st
 describe('UpdaterService (1.0.0 → 1.0.1 scenario, with a fake electron-updater)', () => {
   it('locks the configuration down: GitHub feed, no downgrade, no silent install, no auto-download by default', () => {
     const { u } = service();
-    expect(u.feed).toEqual({ provider: 'github', owner: 'someone', repo: 'chess-vision-ai' });
+    expect(u.feed).toEqual({ provider: 'github', owner: 'someone', repo: 'chessercool' });
     expect(u.allowDowngrade).toBe(false);
     expect(u.autoInstallOnAppQuit).toBe(false);
     expect(u.autoDownload).toBe(false);
@@ -202,6 +202,34 @@ describe('UpdaterService (1.0.0 → 1.0.1 scenario, with a fake electron-updater
     expect(u.installed).toBe(0);
     expect(svc.install()).toBe(true);
     expect(u.installed).toBe(1);
+  });
+
+  it('records the install attempt before the installer is launched, and keeps going if recording fails', async () => {
+    const u = new FakeUpdater(); const calls: string[] = [];
+    const svc = new UpdaterService({
+      updater: u, currentVersion: '1.0.0', isPackaged: true, repo: { owner: 'someone', repo: 'chessercool' },
+      getSettings: () => ({ checkOnStartup: true, autoDownload: false, allowPrerelease: false }), emit: () => undefined,
+      onInstall: (v) => { calls.push(`record ${v} (installed so far: ${u.installed})`); throw new Error('disk full'); },
+    });
+    u.nextCheck = async () => { u.emit('update-available', { version: '1.0.1' }); };
+    await svc.check();
+    u.nextDownload = async () => { u.emit('update-downloaded', { version: '1.0.1' }); };
+    await svc.download();
+    expect(svc.install()).toBe(true);
+    expect(calls).toEqual(['record 1.0.1 (installed so far: 0)']);
+    expect(u.installed).toBe(1);
+  });
+
+  it('after a failed download the update stays offered so it can be retried', async () => {
+    const { u, svc, events } = service();
+    u.nextCheck = async () => { u.emit('update-available', { version: '1.0.1' }); };
+    await svc.check();
+    u.nextDownload = async () => { throw new Error('ECONNRESET network'); };
+    await svc.download();
+    expect(events[events.length - 1]).toMatchObject({ type: 'error' });
+    u.nextDownload = async () => { u.emit('update-downloaded', { version: '1.0.1' }); };
+    await svc.download();
+    expect(events[events.length - 1]).toEqual({ type: 'downloaded', version: '1.0.1' });
   });
 
   it('ignores a "newer" release that is actually older or the same (no automatic downgrade)', async () => {

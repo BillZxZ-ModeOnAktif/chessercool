@@ -1,4 +1,4 @@
-import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Menu, nativeImage, protocol, screen, session, shell, type IpcMainInvokeEvent, type OpenDialogOptions } from 'electron';
+import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Menu, nativeImage, protocol, session, shell, type IpcMainInvokeEvent, type OpenDialogOptions } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { cpus } from 'node:os';
@@ -13,8 +13,9 @@ import { CaptureError, browserName, isBrowserTitle, mentionsChessCom, pageTitle,
 import { Database } from './db';
 import { bundledEngineDir, EngineService } from './engineService';
 import { createLogger } from './logger';
-import { SettingsStore, TemplateStore } from './store';
+import { SettingsStore, TemplateStore, readJson, writeJsonAtomic } from './store';
 import { UpdaterService, validateRepo, type UpdaterLike } from './updater';
+import { addEntry, parseUpdateHistory, reconcile, type UpdateHistoryEntry } from '../shared/updateHistory';
 
 // ------------------------------------------------------------------ bootstrap
 
@@ -36,6 +37,14 @@ let db: Database;
 let templates: TemplateStore;
 let engine: EngineService;
 let updater: UpdaterService;
+let updateHistory: UpdateHistoryEntry[] = [];
+let updateOffered = '';
+let updateDownloading = false;
+let updateHistoryFile = '';
+const recordUpdate = (e: Omit<UpdateHistoryEntry, 'at' | 'from'>) => {
+  updateHistory = addEntry(updateHistory, { ...e, from: app.getVersion(), at: new Date().toISOString() });
+  try { writeJsonAtomic(updateHistoryFile, updateHistory); } catch (err) { logger.warn('could not save update history', { message: (err as Error).message }); }
+};
 let customEnginePath: string | null = null;
 
 const distDir = join(app.getAppPath(), 'dist');
@@ -107,7 +116,7 @@ function handle<A extends z.ZodType | null, R>(channel: string, schema: A, fn: (
     } catch (err) {
       const msg = err instanceof z.ZodError ? `Invalid request for ${channel}` : (err as Error).message;
       logger.warn('ipc error', { channel, message: msg });
-      throw new Error(msg);
+      throw new Error(msg, { cause: err });
     }
   });
 }
@@ -242,6 +251,7 @@ function registerIpc(): void {
   handle('updater:check', null, () => updater.check());
   handle('updater:download', null, () => updater.download());
   handle('updater:install', null, () => updater.install());
+  handle('updater:history', null, () => updateHistory);
 }
 
 // ------------------------------------------------------------------ lifecycle
@@ -264,13 +274,23 @@ async function boot(): Promise<void> {
   engine.on('update', (u) => send('engine:update:event', u));
   engine.on('result', (r) => send('engine:result:event', r));
 
+  updateHistoryFile = join(userData, 'update-history.json');
+  updateHistory = reconcile(parseUpdateHistory(readJson(updateHistoryFile)), app.getVersion());
+  try { writeJsonAtomic(updateHistoryFile, updateHistory); } catch { /* read-only profile: history stays in memory */ }
   updater = new UpdaterService({
     updater: autoUpdater as unknown as UpdaterLike,
     currentVersion: app.getVersion(),
     isPackaged: app.isPackaged,
     repo: repoConfig,
     getSettings: () => settings.get().updates,
-    emit: (e: UpdateEvent) => send('updater:event', e),
+    emit: (e: UpdateEvent) => {
+      if (e.type === 'downloaded') recordUpdate({ version: e.version, outcome: 'downloaded' });
+      if (e.type === 'error' && updateDownloading) recordUpdate({ version: updateOffered, outcome: 'interrupted', note: e.message });
+      if (e.type === 'available') updateOffered = e.version;
+      updateDownloading = e.type === 'progress';
+      send('updater:event', e);
+    },
+    onInstall: (version) => recordUpdate({ version, outcome: 'installing' }),
     logger,
   });
 

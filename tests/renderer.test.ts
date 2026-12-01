@@ -153,7 +153,7 @@ describe('production bundle', () => {
     try {
       execFileSync(process.execPath, [join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'build', '--outDir', out, '--emptyOutDir'], { cwd: root, stdio: 'pipe', env: { ...process.env, NODE_ENV: 'production' } });
       const files: string[] = [];
-      const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); statSync(p).isDirectory() ? walk(p) : files.push(p); } };
+      const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else files.push(p); } };
       walk(out);
       const code = files.filter((f) => /\.(js|html|css)$/.test(f));
       expect(files.some((f) => /visionWorker.*\.js$/.test(f))).toBe(true);
@@ -167,4 +167,33 @@ describe('production bundle', () => {
       rmSync(out, { recursive: true, force: true });
     }
   }, 90_000);
+});
+
+import { initialUpdateInfo, reduceUpdateInfo } from '../src/lib/store';
+describe('update panel state', () => {
+  it('follows a check → available → download → downloaded sequence', () => {
+    let u = initialUpdateInfo;
+    expect(u.status).toBe('never');
+    u = reduceUpdateInfo(u, { type: 'checking' }, 1);
+    expect(u.status).toBe('checking');
+    u = reduceUpdateInfo(u, { type: 'available', version: '1.1.0', currentVersion: '1.0.0', releaseNotes: 'n' }, 2);
+    expect(u).toMatchObject({ status: 'available', latest: '1.1.0', notes: 'n', checkedAt: 2 });
+    u = reduceUpdateInfo(u, { type: 'progress', percent: 42, bytesPerSecond: 1, transferred: 42, total: 100 });
+    expect(u).toMatchObject({ status: 'downloading', percent: 42 });
+    u = reduceUpdateInfo(u, { type: 'downloaded', version: '1.1.0' });
+    expect(u).toMatchObject({ status: 'downloaded', latest: '1.1.0', percent: 100 });
+  });
+  it('keeps the offered version after a failed download so it can be retried, and reports up-to-date as latest = current', () => {
+    let u = reduceUpdateInfo(initialUpdateInfo, { type: 'available', version: '1.1.0', currentVersion: '1.0.0' }, 1);
+    u = reduceUpdateInfo(u, { type: 'error', message: 'offline' }, 2);
+    expect(u).toMatchObject({ status: 'error', latest: '1.1.0', error: 'offline' });
+    u = reduceUpdateInfo(initialUpdateInfo, { type: 'not-available', currentVersion: '1.0.0' }, 3);
+    expect(u).toMatchObject({ status: 'uptodate', latest: '1.0.0' });
+  });
+  it('does not lose the update state when the banner is dismissed', () => {
+    let s = reducer(initialState, { type: 'updateEvent', event: { type: 'available', version: '1.1.0', currentVersion: '1.0.0' } });
+    s = reducer(s, { type: 'updateEvent', event: null });
+    expect(s.updateEvent).toBeNull();
+    expect(s.updateInfo.status).toBe('available');
+  });
 });

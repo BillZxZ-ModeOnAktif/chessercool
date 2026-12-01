@@ -61,6 +61,7 @@ const api: CvaApi = {
     check: () => invoke('updater:check'),
     download: () => invoke('updater:download'),
     install: () => invoke('updater:install'),
+    history: () => invoke('updater:history'),
     onEvent: (cb) => subscribe('updater:event', cb),
   },
 };

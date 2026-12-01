@@ -1,5 +1,5 @@
 /**
- * electron-builder configuration → NSIS installer `CHESS-VISION-AI-Setup-<version>.exe`.
+ * electron-builder configuration → NSIS installer `ChessVisionAI-Setup-<version>.exe`.
  *
  * Code signing: NOT configured. No certificate is referenced here, so the installer is unsigned and Windows
  * SmartScreen may warn on first run (see docs/CODE-SIGNING.md). Do not describe the build as signed unless a real
@@ -18,7 +18,7 @@ module.exports = {
   appId: 'com.chessvisionai.app',
   productName: 'Chess Vision AI',
   copyright: 'Copyright © Chess Vision AI contributors. Licensed under GPL-3.0-or-later.',
-  artifactName: 'CHESS-VISION-AI-Setup-${version}.${ext}',
+  artifactName: 'ChessVisionAI-Setup-${version}.${ext}',
   directories: { output: 'release', buildResources: 'build' },
   files: [
     'dist/**/*',

@@ -1,5 +1,5 @@
 // After `electron-builder` has produced the installer: verify the release folder is consistent and write SHA256SUMS.txt.
-//   - the installer name matches CHESS-VISION-AI-Setup-<package.json version>.exe
+//   - the installer name matches ChessVisionAI-Setup-<package.json version>.exe
 //   - latest.yml (read by electron-updater) names this installer, this version, and the installer's real SHA-512
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
@@ -12,7 +12,7 @@ const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).ver
 const fail = (m) => { console.error(`release-metadata: ${m}`); process.exit(1); };
 
 if (!existsSync(out)) fail('release/ does not exist — run `npm run dist` first.');
-const installer = `CHESS-VISION-AI-Setup-${version}.exe`;
+const installer = `ChessVisionAI-Setup-${version}.exe`;
 if (!existsSync(join(out, installer))) fail(`${installer} was not produced (found: ${readdirSync(out).join(', ')})`);
 
 const hash = (file, algo, enc) => createHash(algo).update(readFileSync(join(out, file))).digest(enc);

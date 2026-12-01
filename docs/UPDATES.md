@@ -8,10 +8,18 @@
 - User data lives in `%APPDATA%\Chess Vision AI`, outside the install folder, and is not touched. Database changes between versions are append-only migrations.
 - Updates are disabled in development builds and while the repository owner is still the placeholder `OWNER`.
 
+## In the app: Settings → Application
+* Shows the **current version**, the **latest version**, the update **status**, and the **Check for updates / Download / Restart and install** buttons. Opening Settings checks GitHub Releases (at most once every five minutes).
+* Download shows a progress bar. A failed or interrupted download leaves the update offered: the button becomes **Retry download**, and the failure is recorded in the **update history**.
+* Before the installer is launched the attempt is recorded. On the next start the app compares the version it is running with the recorded target: matching means **Installed**; still on the old version means **Did not install**, with a note that settings and history were not touched.
+* There is no downgrade path. An older version advertised by a release is ignored.
+* The installer is not code-signed; electron-updater still verifies the SHA-512 from `latest.yml` before it will install anything.
+* The Chrome extension question does not arise: there is none ([EXTENSION.md](EXTENSION.md)). This updater only ever updates the desktop app.
+
 ## Publishing an update (maintainers)
-1. Bump `version` in `package.json`, update `CHANGELOG.md`.
+1. Bump `version` in `package.json`, add a `## [X.Y.Z]` section to `CHANGELOG.md`.
 2. `git tag vX.Y.Z && git push origin vX.Y.Z`.
-3. The Release workflow builds and publishes `CHESS-VISION-AI-Setup-X.Y.Z.exe`, `.blockmap`, `latest.yml`, `SHA256SUMS.txt`.
+3. The Release workflow (semver tag, no existing release for the tag, lint + typecheck + all tests first, nothing published if any step fails) builds and publishes `ChessVisionAI-Setup-X.Y.Z.exe`, `.blockmap`, `latest.yml`, `SHA256SUMS.txt`.
 
 ## Testing an update end to end
 Install version A from a release, publish version B (> A), start A → *Settings → Check for updates*. This has **not** been exercised against a real GitHub release yet (see [STATUS.md](STATUS.md)); the update *policy* is unit-tested with a fake updater.

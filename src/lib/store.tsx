@@ -7,6 +7,33 @@ import type { AnalysisResult, AnalysisUpdate, AppInfo, AppSettings, EngineStatus
 export type DialogKind = null | 'fen' | 'pgn' | 'shot' | 'capture';
 export type ViewKind = 'analysis' | 'settings' | 'train' | 'review';
 
+export interface UpdateInfo {
+  status: 'never' | 'checking' | 'uptodate' | 'available' | 'downloading' | 'downloaded' | 'error' | 'disabled';
+  latest: string | null;
+  percent: number;
+  bytesPerSecond: number;
+  transferred: number;
+  total: number;
+  error: string | null;
+  reason: string | null;
+  checkedAt: number | null;
+  notes: string | null;
+}
+export const initialUpdateInfo: UpdateInfo = { status: 'never', latest: null, percent: 0, bytesPerSecond: 0, transferred: 0, total: 0, error: null, reason: null, checkedAt: null, notes: null };
+
+/** Fold an updater event into the long-lived update panel state. */
+export function reduceUpdateInfo(u: UpdateInfo, e: UpdateEvent, now = Date.now()): UpdateInfo {
+  switch (e.type) {
+    case 'checking': return { ...u, status: 'checking', error: null };
+    case 'available': return { ...u, status: 'available', latest: e.version, notes: e.releaseNotes ?? null, error: null, checkedAt: now, percent: 0 };
+    case 'not-available': return { ...u, status: 'uptodate', latest: e.currentVersion, notes: null, error: null, checkedAt: now };
+    case 'progress': return { ...u, status: 'downloading', percent: e.percent, bytesPerSecond: e.bytesPerSecond, transferred: e.transferred, total: e.total };
+    case 'downloaded': return { ...u, status: 'downloaded', latest: e.version, percent: 100, error: null };
+    case 'disabled': return { ...u, status: 'disabled', reason: e.reason };
+    case 'error': return { ...u, status: 'error', error: e.message, checkedAt: now };
+  }
+}
+
 export interface Toast { id: number; kind: 'info' | 'good' | 'warn' | 'bad'; text: string }
 
 export interface ThreatInfo { fen: string; move: string; score: Score; pv: string[] }
@@ -34,6 +61,7 @@ export interface AppState {
   history: HistoryEntry[];
   toasts: Toast[];
   updateEvent: UpdateEvent | null;
+  updateInfo: UpdateInfo;
   alt: { running: boolean; parent: number | null; items: AltEval[] };
   hasPosition: boolean;
 }
@@ -44,7 +72,7 @@ export const initialState: AppState = {
   tree: createTree(START_FEN), nodeId: 0, headers: {}, gameResult: '*', title: '', orientation: 'white',
   analysis: { fen: null, update: null, result: null, running: false, fromCache: false, error: null },
   threat: null, selectedLine: null, paused: false, refreshNonce: 0,
-  view: 'analysis', dialog: null, history: [], toasts: [], updateEvent: null,
+  view: 'analysis', dialog: null, history: [], toasts: [], updateEvent: null, updateInfo: initialUpdateInfo,
   alt: { running: false, parent: null, items: [] },
   hasPosition: true,
 };
@@ -150,7 +178,7 @@ export function reducer(s: AppState, a: Action): AppState {
     case 'dismissToast':
       return { ...s, toasts: s.toasts.filter((t) => t.id !== a.id) };
     case 'updateEvent':
-      return { ...s, updateEvent: a.event };
+      return { ...s, updateEvent: a.event, updateInfo: a.event ? reduceUpdateInfo(s.updateInfo, a.event) : s.updateInfo };
     case 'alt':
       return { ...s, alt: a.alt };
     default:

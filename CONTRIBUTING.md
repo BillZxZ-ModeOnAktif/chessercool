@@ -7,7 +7,7 @@ Thanks for helping. This is a GPL-3.0-or-later project that must stay an **analy
 ```bash
 npm ci
 npm run prepare:engine
-npm run typecheck && npm test
+npm run lint && npm run typecheck && npm test
 npm run dev
 ```
 
@@ -18,7 +18,9 @@ npm run dev
 - Validate every value that crosses the IPC boundary with a zod schema in `shared/ipc.ts`; keep `contextIsolation` on and `nodeIntegration` off. The preload is a single sandboxed file that may only `import type` from the project.
 - Don't add network destinations. The updater is fixed to this repository's GitHub Releases.
 - Keep user data (`%APPDATA%\Chess Vision AI`) forward-compatible: database changes are append-only migrations (`electron/db.ts`).
-- Add or update tests with each change; keep `npm run typecheck` clean.
+- Add or update tests with each change; keep `npm run lint` (no warnings) and `npm run typecheck` clean.
+- Training strength must use only UCI options the engine advertises, and the UI must show what was applied. No fabricated evaluations or accuracy numbers.
+- Never put a token, password or key in code, tests or docs.
 - Recognition changes: run `npx tsx scripts/measure-vision.ts` and report the before/after numbers.
 
 ## Commit and PR style

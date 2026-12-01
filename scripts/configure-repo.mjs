@@ -1,5 +1,5 @@
 // Points the project at its GitHub repository.
-//   node scripts/configure-repo.mjs <owner>            (repo name stays chess-vision-ai)
+//   node scripts/configure-repo.mjs <owner>            (repo name defaults to chessercool)
 //   node scripts/configure-repo.mjs <owner>/<repo>
 //   GITHUB_REPOSITORY=owner/repo node scripts/configure-repo.mjs
 // Updates repo.config.json (read by the updater at runtime) and replaces the OWNER placeholder in the metadata and docs.
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const arg = process.argv[2] || process.env.GITHUB_REPOSITORY || '';
-const [owner, repo = 'chess-vision-ai'] = arg.split('/');
+const [owner, repo = 'chessercool'] = arg.split('/');
 
 // GitHub rules: owner = alphanumerics and single hyphens (max 39); repo = alphanumerics, '.', '_', '-'.
 if (!owner || !/^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/.test(owner) || owner.toUpperCase() === 'OWNER' || !/^[A-Za-z0-9._-]{1,100}$/.test(repo) || repo === '.' || repo === '..') {
@@ -30,8 +30,8 @@ for (const t of targets) {
   if (!existsSync(p)) continue;
   const text = readFileSync(p, 'utf8');
   const next = text.split(`github.com/${before.owner}/${before.repo}`).join(`github.com/${owner}/${repo}`)
-    .split(`github.com/OWNER/chess-vision-ai`).join(`github.com/${owner}/${repo}`)
-    .split('OWNER/chess-vision-ai').join(`${owner}/${repo}`);
+    .split(`github.com/OWNER/chessercool`).join(`github.com/${owner}/${repo}`)
+    .split('OWNER/chessercool').join(`${owner}/${repo}`);
   if (next !== text) { writeFileSync(p, next); changed++; }
 }
 console.log(`Repository set to ${owner}/${repo} (${changed} file(s) updated).`);

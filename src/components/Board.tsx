@@ -7,7 +7,7 @@ import { checkSquare, legalDests, materialInfo } from '../../shared/chess/positi
 import { scoreToBar } from '../../shared/uci/parse';
 import type { Score } from '../../shared/types';
 import type { OverlaySettings } from '../../shared/types';
-import { Overlay, lineWidth, type ArrowSpec, type SquareSpec } from './Overlay';
+import { Overlay, type ArrowSpec, type SquareSpec } from './Overlay';
 import { useT } from '../lib/i18n';
 
 export interface BoardProps {

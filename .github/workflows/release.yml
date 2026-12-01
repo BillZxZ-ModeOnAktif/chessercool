@@ -1,7 +1,10 @@
 name: Release
 
 # Push a tag such as v1.0.1 to build and publish a GitHub Release.
-# The tag must equal "v" + the version in package.json. Pre-release tags (v1.1.0-beta.1) are published as pre-releases.
+#   * the tag must be semver ("v1.2.3" or "v1.2.3-beta.1") and equal "v" + the version in package.json
+#   * CHANGELOG.md must have a section for that version (it becomes the release notes)
+#   * an existing release for the tag is never overwritten; any failing step stops the run before anything is published
+# Pre-release tags (v1.1.0-beta.1) are published as pre-releases.
 on:
   push:
     tags: ['v*']
@@ -11,7 +14,7 @@ permissions:
 
 jobs:
   verify:
-    name: Verify tag and run all tests
+    name: Verify tag, notes and run all checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,14 +22,35 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Tag must match package.json version
+      - name: Tag must be semver and match package.json
         run: |
           VERSION=$(node -p "require('./package.json').version")
+          if ! echo "${GITHUB_REF_NAME}" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "Tag ${GITHUB_REF_NAME} is not a semantic version (vMAJOR.MINOR.PATCH[-prerelease])"; exit 1
+          fi
           if [ "${GITHUB_REF_NAME}" != "v${VERSION}" ]; then
             echo "Tag ${GITHUB_REF_NAME} does not match package.json version v${VERSION}"; exit 1
           fi
+      - name: A release for this tag must not exist yet
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            echo "A release for ${GITHUB_REF_NAME} already exists. Releases are never overwritten; bump the version instead."; exit 1
+          fi
+      - name: Release notes must exist in CHANGELOG.md
+        run: node scripts/release-notes.mjs "${GITHUB_REF_NAME}" > release-notes.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: release-notes.md
       - run: npm ci
+      - name: Validate dependencies
+        run: |
+          npm run validate:deps
+          npm audit --omit=dev --audit-level=high
       - run: npm run prepare:engine
+      - run: npm run lint
       - run: npm run typecheck
       - run: npm test
       - run: npm run test:real-engine
@@ -53,7 +77,7 @@ jobs:
         with:
           name: windows-installer
           path: |
-            release/CHESS-VISION-AI-Setup-*.exe
+            release/ChessVisionAI-Setup-*.exe
             release/*.blockmap
             release/latest.yml
             release/SHA256SUMS.txt
@@ -62,7 +86,7 @@ jobs:
   publish:
     name: Publish GitHub Release
     runs-on: ubuntu-latest
-    needs: build
+    needs: [verify, build]
     permissions:
       contents: write
     steps:
@@ -71,11 +95,15 @@ jobs:
         with:
           name: windows-installer
           path: release
-      - name: Create the release
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+          path: .
+      - name: Create the release (fails if one already exists)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           FLAGS=""
           case "${GITHUB_REF_NAME}" in *-*) FLAGS="--prerelease";; esac
-          gh release create "${GITHUB_REF_NAME}" release/CHESS-VISION-AI-Setup-*.exe release/*.blockmap release/latest.yml release/SHA256SUMS.txt \
-            --title "Chess Vision AI ${GITHUB_REF_NAME}" --generate-notes --verify-tag ${FLAGS}
+          gh release create "${GITHUB_REF_NAME}" release/ChessVisionAI-Setup-*.exe release/*.blockmap release/latest.yml release/SHA256SUMS.txt \
+            --title "Chess Vision AI ${GITHUB_REF_NAME}" --notes-file release-notes.md --verify-tag ${FLAGS}

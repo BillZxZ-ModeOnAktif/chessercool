@@ -60,7 +60,7 @@ export class Database {
         this.db.exec('COMMIT');
       } catch (e) {
         this.db.exec('ROLLBACK');
-        throw new Error(`Database migration ${m.version} failed: ${(e as Error).message}`);
+        throw new Error(`Database migration ${m.version} failed: ${(e as Error).message}`, { cause: e });
       }
     }
   }
