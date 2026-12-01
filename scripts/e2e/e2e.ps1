@@ -15,7 +15,7 @@ function Save-Results([string]$Name, [string]$Title) {
   $body = "### $Title`n`n| Result | Check |`n|---|---|`n" + ($global:Results -join "`n") + "`n"
   Set-Content -Path (Join-Path $global:E2E "results\$Name.md") -Value $body -Encoding utf8
   if ($env:GITHUB_STEP_SUMMARY) { Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $body -Encoding utf8 }
-  if ($global:Failed) { throw "$Title: at least one check failed" }
+  if ($global:Failed) { throw "${Title}: at least one check failed" }
 }
 function Get-Sha([string]$Path) { (Get-FileHash -Path $Path -Algorithm SHA256).Hash.ToLower() }
 function Same-Path([string]$A, [string]$B) {
