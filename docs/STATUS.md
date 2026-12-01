@@ -2,7 +2,7 @@
 
 This page lists what was **actually run** while building this version, and what was **not**. Nothing here is marked done on the strength of "the code looks right".
 
-Environment used for development: a Linux sandbox. It could run Node, Vitest, headless Chrome and the **real Stockfish 19 (WASM) over UCI**. It could not run the Electron binary, build the Windows .exe, capture a real window, or publish to GitHub (see below). A real Windows machine and the CI workflows are needed to close the gaps.
+Environment used for development: a Linux sandbox. It could run Node, Vitest, headless Chrome and the **real Stockfish 19 (WASM) over UCI**. It could not run the Electron binary or build the Windows installer; those were done on GitHub Actions `windows-latest` runners (see the rows below). Nothing was tested on a physical PC.
 
 Legend: ✅ run and passing · 🟡 partly verified · ❌ not verified here · — not applicable
 
@@ -18,14 +18,18 @@ Legend: ✅ run and passing · 🟡 partly verified · ❌ not verified here · 
 | Train vs engine, Game review screens | 🟡 | driven in headless Chrome against the **real engine through a dev-only bridge** (`scripts/uiBridge.ts`): play a game, engine replies with the applied strength shown, take back, resign, Maximum, Black side, review of a Fool's Mate (accuracy, blunder + "allows mate in 1", practice drill graded). Not covered: long games, Electron |
 | FEN validation, PGN parse/export, move tree, position sync | ✅ | `tests/chess.test.ts` |
 | Settings corruption fallback, DB migrations, logging | ✅ | `tests/app.test.ts` |
-| electron-updater policy (installer-style updater; NOT used by the portable build, kept for unpackaged builds) | 🟡 | tested with a fake electron-updater |
+| electron-updater policy (GitHub provider, no downgrade, SHA-512 error mapping, silent install flags, release date, no differential download) | ✅ (logic) | tested with a fake electron-updater (`tests/app.test.ts`); the real thing is covered by the Windows installer E2E below |
 | Update history / failed-install detection | ✅ (logic) | `tests/updateHistory.test.ts`; the Electron wiring that writes `update-history.json` is typechecked only |
-| Settings → Application panel (incl. portable: date, changelog, size/speed, SHA-256 status, Update now/Restart, write-protected, bad checksum) | 🟡 | driven in headless Chrome with a scripted updater |
-| **Portable self-update: release metadata, semver, asset/URL validation, SHA256SUMS parsing** | ✅ | `tests/portable.test.ts` (rate limit, 404, bad JSON, drafts, pre-releases, foreign URLs, missing assets/checksum) |
-| **Portable self-update: original-exe detection** (`PORTABLE_EXECUTABLE_FILE`, not `process.execPath`; temp dir, write-protected folder) | ✅ (logic) | tests with Windows-style paths. The real launcher variables are **not yet observed on Windows** |
-| **Portable self-update: verified download** (progress, speed, SHA-256, size, MZ header, interrupted, redirect/host allow-list) | ✅ | tests with fake `fetch` streams. Not against real GitHub |
-| **Update helper: wait for exit, backup, replace, verify, relaunch, confirm, rollback, user data untouched** | ✅ | `tests/portable.test.ts` with real files and real child processes (incl. rename-retry for a locked file, copy failure, no-confirmation → rollback); also run once as compiled production code with real spawn. The same tests **passed on a real Windows runner** (CI job `windows-update-tests`, commit `8e2f16a`) |
-| **Portable self-update on Windows with real executables** (startup, original path, Stockfish, A→B, rollback, locked file, write-protected folder) | ✅ (helper level) | GitHub Actions run 46606206681 passed; see [E2E-REPORT.md](E2E-REPORT.md). **Still not done:** clicking Update now in the real app, a download from a real release, manual verification on a real PC |
+| Settings → Application panel (current/latest, date, changelog, progress/speed, install status, Check/Download/Install, bad checksum, retry) | 🟡 | driven in headless Chrome with a scripted updater; not clicked in the real installed app |
+| **NSIS installer on Windows** (silent install into a custom folder with spaces, files, Stockfish and licences in the install dir, Start Menu + Desktop shortcut targets, Apps & features entry, user-data sentinels) | ✅ | GitHub Actions run [46639644110](https://github.com/BillZxZ-ModeOnAktif/chessercool/actions/runs/46639644110) (commit `fa7e8c3`), scenario n0. See [E2E-REPORT.md](E2E-REPORT.md). Installer wizard pages were **not looked at by a person**; the run used the silent mode |
+| **Start from shortcuts, Stockfish UCI from the install dir, clean shutdown** | ✅ | same run, scenario n1: Start Menu, Desktop and exe starts; Stockfish "ready", integrity verified, real search (depth 22); exit code 0 |
+| **In-app update 1.0.0 → 1.0.1 on Windows** (real electron-updater inside the installed app, local HTTP feed with real `latest.yml`/installer) | ✅ | same run, scenario n3: detected, downloaded, sha512 verified, progress+speed events, silent install, relaunch, same folder, shortcuts, Windows lists 1.0.1, Stockfish works, data intact. **The feed was a local server on 127.0.0.1, not GitHub** |
+| **Update failure recovery** (wrong sha512 in `latest.yml`, interrupted download) | ✅ | same run, scenario n2: error shown, version still 1.0.0, data intact. A successful retry after the failure was exercised by the n3 update on the same installation |
+| **Uninstall on Windows** | ✅ | same run, scenario n4: app files, engine, shortcuts and Apps entry removed; `%APPDATA%\Chess Vision AI` (sentinels, database) kept |
+| Release pipeline (`release.yml`: draft → asset check → publish) and GitHub Releases as the real update feed | ❌ | no release/tag exists yet; **automatic update detection from a real GitHub Release is unverified** until the first two releases exist. The workflow was not run |
+| Differential (blockmap) downloads | — | switched off in the app (`disableDifferentialDownload`); the `.blockmap` is published only as electron-updater metadata |
+| Custom Start Menu folder / optional Desktop shortcut page in the wizard | — | not offered: the standard electron-builder wizard has no such page; the Desktop shortcut is always created (delete it if unwanted) |
+| Migration from the portable build | ✅ (by design) / ❌ (not run with a real portable file) | both builds use `%APPDATA%\Chess Vision AI`; the sentinel checks show the installer, update and uninstall leave that folder alone. No real portable→installer run was done |
 | Fair-play capture guard | ✅ | unit tests (`tests/capture.test.ts`, `tests/app.test.ts`) |
 | Capture helpers (source ids, errors, titles, frame checks) | ✅ | `tests/capture.test.ts` |
 | Live Capture panel | 🟡 | headless Chrome with **stand-in window sources and a rendered screenshot**: list, refusal reasons, Test capture checklist, preview with board frame, start, recognition → board, browser restart → reconnect, minimised → waits, window gone → clear error. The real recogniser and detector ran on the picture. **Not tested: Electron's `desktopCapturer`, a real Chrome window, or a real Chess.com page on Windows** |
@@ -33,18 +37,17 @@ Legend: ✅ run and passing · 🟡 partly verified · ❌ not verified here · 
 | Vision pipeline accuracy | 🟡 | measured on **synthetic** boards only: see [VISION.md](VISION.md). Real Chess.com screenshots: ❌ |
 | Renderer production build | ✅ | `vite build`; CI and a test check that no UI-test code or relaxed CSP is in the bundle |
 | IPC surface consistency (preload ↔ main), app:// path safety | ✅ | `tests/renderer.test.ts` |
-| Electron main process launching, `app://` in Electron, `desktopCapturer` | ❌ | the Electron binary could not be run here; main-process code is typechecked and its pure parts are tested |
-| Portable exe (`ChessVisionAI-x.x.x-portable.exe`) build and start | ✅ built, ✅ started on a CI runner | GitHub Actions CI (`package` job on `windows-latest`) built it successfully for commit `8e2f16a` (artifact `windows-exe`, ~187 MB zipped). **Nobody has launched it yet**: unverified that it starts, that the bundled engine files are found after self-extraction, and what `PORTABLE_EXECUTABLE_FILE` really contains |
+| Electron main process launching, `app://`, engine start | ✅ on a Windows CI runner (installed app) | scenario n1 (window start, real Stockfish). `desktopCapturer` is ❌: not exercised |
 | Native messaging host registration | — | there is none; see [EXTENSION.md](EXTENSION.md) |
 | GitHub repository | ✅ | pushed, commit verified via API |
-| Actions runs, Release | ❌ | not observed / not created yet |
+| Actions runs | ✅ | CI and the installer E2E workflow ran on GitHub; the **Release** workflow has not run |
 | Code signing | — | **not signed**, by design ([CODE-SIGNING.md](CODE-SIGNING.md)) |
 
 ## GitHub
-The public repository `BillZxZ-ModeOnAktif/chessercool` exists and `main` was pushed and verified through the API. No Actions run had been observed and no Release or tag exists yet when this was written; check the Actions tab for the real state.
+The public repository `BillZxZ-ModeOnAktif/chessercool` exists and `main` was pushed and verified through the API. No Release or tag exists yet (v1.0.0 waits for explicit approval); check the Actions tab for the real state.
 
 ## First things to do on a Windows machine
 1. `npm ci && npm run prepare:engine && npm run lint && npm test && npm run test:real-engine`.
 2. `npm run dev` — launches the Electron app; try Live capture on an analysis board, Train, Review.
-3. `npm run configure:repo -- <your-github-user>`, push to GitHub, let **CI** build the portable .exe; run it on a clean machine.
-4. Tag `v1.0.0`; confirm the Release assets; tag `v1.0.1` and test the in-app update.
+3. `npm run configure:repo -- <your-github-user>`, push to GitHub, let **CI** build the installer; install it on a clean machine and look at the wizard.
+4. After approval: tag `v1.0.0`; confirm the Release assets; tag `v1.0.1` and test the in-app update against the real GitHub feed.

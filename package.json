@@ -5,7 +5,7 @@
   "description": "Professional desktop chess analyzer: Stockfish 19, chessboard recognition from screenshots, MultiPV variation explorer.",
   "author": "Chess Vision AI contributors",
   "license": "GPL-3.0-or-later",
-  "main": "dist-electron/electron/entry.js",
+  "main": "dist-electron/electron/main.js",
   "homepage": "https://github.com/BillZxZ-ModeOnAktif/chessercool",
   "repository": {
     "type": "git",
@@ -35,7 +35,6 @@
     "licenses": "node scripts/collect-licenses.mjs",
     "configure:repo": "node scripts/configure-repo.mjs",
     "dist": "npm run build && electron-builder --config electron-builder.config.cjs --win nsis --x64 --publish never",
-    "release:metadata": "node scripts/release-metadata.mjs",
     "ui:mock": "vite build --mode uitest --outDir dist-uitest",
     "release:notes": "node scripts/release-notes.mjs",
     "ui:bridge": "tsx scripts/uiBridge.ts"

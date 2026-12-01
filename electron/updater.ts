@@ -9,10 +9,21 @@ export interface UpdaterLike extends EventEmitter {
   autoInstallOnAppQuit: boolean;
   allowDowngrade: boolean;
   allowPrerelease: boolean;
+  /** Always download the whole installer (differential downloads are not verified for this project). */
+  disableDifferentialDownload?: boolean;
   checkForUpdates(): Promise<unknown>;
   downloadUpdate(): Promise<unknown>;
   quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void;
   setFeedURL(options: { provider: 'github'; owner: string; repo: string } | { provider: 'generic'; url: string }): void;
+}
+
+/** What the app (and the Windows E2E self-test) needs from an updater. */
+export interface UpdateController {
+  readonly disabled: string | null;
+  applySettings(): void;
+  check(): Promise<void>;
+  download(): Promise<void>;
+  install(): boolean | Promise<boolean>;
 }
 
 export interface RepoConfig { owner: string; repo: string }
@@ -80,6 +91,7 @@ export class UpdaterService {
     const u = d.updater;
     u.setFeedURL(d.testFeedUrl ? { provider: 'generic', url: d.testFeedUrl } : { provider: 'github', owner: d.repo.owner, repo: d.repo.repo });
     u.allowDowngrade = false;
+    u.disableDifferentialDownload = true;
     u.autoInstallOnAppQuit = false;
     u.autoDownload = false;
     this.applySettings();
@@ -135,11 +147,12 @@ export class UpdaterService {
     this.log.info('installing update', { version: this.offered });
     try { this.d.onInstall?.(this.offered ?? ''); } catch (e) { this.log.warn('could not record install attempt', { message: (e as Error).message }); }
     // Silent: the wizard is not shown again for an update. It reinstalls into the folder the user chose and relaunches the app.
+    this.d.emit({ type: 'applying', version: this.offered ?? '' });
     this.d.updater.quitAndInstall(true, true);
     return true;
   }
 
-  private onAvailable(info: { version: string; releaseNotes?: unknown }): void {
+  private onAvailable(info: { version: string; releaseNotes?: unknown; releaseDate?: unknown }): void {
     const s = this.d.getSettings();
     const decision = decideUpdate(this.d.currentVersion, info.version, s.allowPrerelease);
     if (decision.action === 'ignore') {
@@ -151,7 +164,7 @@ export class UpdaterService {
     this.state = 'available';
     this.offered = decision.version;
     const notes = typeof info.releaseNotes === 'string' ? info.releaseNotes : undefined;
-    this.d.emit({ type: 'available', version: decision.version, currentVersion: this.d.currentVersion, releaseNotes: notes?.slice(0, 4000) });
+    this.d.emit({ type: 'available', version: decision.version, currentVersion: this.d.currentVersion, releaseNotes: notes?.slice(0, 4000), releaseDate: typeof info.releaseDate === 'string' && !Number.isNaN(Date.parse(info.releaseDate)) ? info.releaseDate : undefined });
     if (s.autoDownload) void this.download();
   }
 

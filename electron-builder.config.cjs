@@ -55,6 +55,8 @@ module.exports = {
     license: 'build/license.txt',
     // User data (settings, history, learned templates, logs) lives in %APPDATA%\Chess Vision AI and is never removed.
     deleteAppDataOnUninstall: false,
+    // The .blockmap is still produced and published (electron-updater metadata), but the app always downloads the whole installer:
+    // differential downloads are not verified here (UpdaterService sets disableDifferentialDownload).
     differentialPackage: true,
   },
   publish: [{ provider: 'github', owner, repo: name, releaseType: 'release' }],

@@ -15,22 +15,21 @@ export function SettingsView() {
   const cfg = s.settings;
   const ui = s.updateInfo;
   const [history, setHistory] = useState<UpdateHistoryEntry[]>([]);
-  const busy = ui.status === 'checking' || ui.status === 'downloading' || ui.status === 'verifying' || ui.status === 'applying';
+  const busy = ui.status === 'checking' || ui.status === 'downloading' || ui.status === 'applying';
   const checkNow = () => api.updater.check().catch((err: Error) => toast(d, 'bad', err.message));
   // Opening Settings checks GitHub Releases (at most every 5 minutes, and never while a download is in progress).
   useEffect(() => {
-    if (ui.status === 'never' || (ui.status !== 'checking' && ui.status !== 'downloading' && ui.status !== 'verifying' && ui.status !== 'applying' && ui.status !== 'downloaded' && ui.status !== 'disabled' && (ui.checkedAt === null || Date.now() - ui.checkedAt > 5 * 60_000))) void checkNow();
+    if (ui.status === 'never' || (ui.status !== 'checking' && ui.status !== 'downloading' && ui.status !== 'applying' && ui.status !== 'downloaded' && ui.status !== 'disabled' && (ui.checkedAt === null || Date.now() - ui.checkedAt > 5 * 60_000))) void checkNow();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => { api.updater.history().then(setHistory).catch(() => undefined); }, [ui.status]);
   if (!cfg) return null;
   const statusText = ({
     never: t('st_never'), checking: t('st_checking'), uptodate: t('st_uptodate'), available: t('st_available'),
-    downloading: t('st_downloading', { p: Math.round(ui.percent) }), verifying: t('st_verifying'), downloaded: t('st_downloaded'), applying: t('st_applying'), error: t('st_error'), disabled: t('st_disabled'),
+    downloading: t('st_downloading', { p: Math.round(ui.percent) }), downloaded: t('st_downloaded'), applying: t('st_applying'), error: t('st_error'), disabled: t('st_disabled'),
   } as const)[ui.status];
   // A failed download leaves the update offered: the button becomes "Retry download".
-  const portable = !!s.info?.portable;
-  const canDownload = !ui.blocked && (ui.status === 'available' || (ui.status === 'error' && ui.latest !== null && ui.latest !== s.info?.version));
+  const canDownload = (ui.status === 'available' || (ui.status === 'error' && ui.latest !== null && ui.latest !== s.info?.version));
   const mb = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
   const e = cfg.engine, o = cfg.overlay, u = cfg.ui, up = cfg.updates;
   const save = async (patch: SettingsPatch) => {
@@ -111,36 +110,25 @@ export function SettingsView() {
                 {statusText}
                 {ui.checkedAt && ui.status !== 'checking' && <span className="ml-2 text-xs text-faint">{t('update_checked', { t: new Date(ui.checkedAt).toLocaleTimeString() })}</span>}
               </dd>
-              {portable && ui.size !== null && (
+              {ui.status === 'downloading' && (
                 <>
                   <dt className="text-mute">{t('update_size')}</dt>
-                  <dd className="mono text-xs" data-testid="update-size">{ui.status === 'downloading' ? `${mb(ui.transferred)} / ${mb(ui.total)}` : mb(ui.size)}{ui.status === 'downloading' && <span className="ml-2" data-testid="update-speed">{t('update_speed')}: {mb(ui.bytesPerSecond)}/s</span>}</dd>
-                  <dt className="text-mute">{t('update_sha')}</dt>
-                  <dd className="text-xs" data-testid="update-sha">
-                    <span className={ui.verify === 'verified' ? 'text-good' : ui.verify === 'failed' ? 'text-bad' : 'text-mute'}>
-                      {ui.verify === 'verified' ? t('sha_ok') : ui.verify === 'verifying' ? t('sha_verifying') : ui.verify === 'failed' ? t('sha_failed') : t('sha_none')}
-                    </span>
-                    {ui.sha256 && <div className="mono mt-0.5 break-all text-[10px] text-faint selectable">{ui.sha256}</div>}
-                  </dd>
-                  <dt className="text-mute">{t('update_install_status')}</dt>
-                  <dd className="text-xs" data-testid="update-install-status">{ui.status === 'applying' ? t('inst_applying') : ui.status === 'downloaded' && !ui.blocked ? t('inst_ready') : t('inst_idle')}</dd>
+                  <dd className="mono text-xs" data-testid="update-size">{mb(ui.transferred)} / {mb(ui.total)}<span className="ml-2" data-testid="update-speed">{t('update_speed')}: {mb(ui.bytesPerSecond)}/s</span></dd>
                 </>
               )}
-              {portable && s.info?.portablePath && <><dt className="text-mute">{t('update_portable_file')}</dt><dd className="mono break-all text-xs selectable" data-testid="portable-path">{s.info.portablePath}</dd></>}
+              <dt className="text-mute">{t('update_install_status')}</dt>
+              <dd className="text-xs" data-testid="update-install-status">{ui.status === 'applying' ? t('inst_applying') : ui.status === 'downloaded' ? t('inst_ready') : t('inst_idle')}</dd>
             </dl>
-            {(ui.status === 'downloading' || ui.status === 'verifying') && (
+            {ui.status === 'downloading' && (
               <div className="mt-2" data-testid="update-progress"><div className="h-1.5 overflow-hidden rounded bg-panel2"><div className="h-full bg-accent transition-all" style={{ width: `${ui.percent}%` }} /></div></div>
             )}
-            {ui.blocked && <p className="mt-2 text-xs text-warn" data-testid="update-blocked"><b>{t('update_blocked')}:</b> {ui.blocked}</p>}
-            {portable && !s.info?.portablePath && !ui.blocked && <p className="mt-2 text-xs text-warn" data-testid="update-blocked">{t('update_blocked')}.</p>}
             {ui.error && <p className="mt-2 text-xs text-bad" data-testid="update-error">{ui.error}</p>}
             {ui.status === 'disabled' && ui.reason && <p className="mt-2 text-xs text-warn">{ui.reason}</p>}
-            {(ui.status === 'available' || ui.status === 'downloading' || ui.status === 'verifying' || ui.status === 'downloaded') && ui.notes && <details open className="mt-2 text-xs text-mute" data-testid="update-notes"><summary className="cursor-pointer">{t('update_notes')}</summary><pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap selectable">{ui.notes}</pre></details>}
+            {(ui.status === 'available' || ui.status === 'downloading' || ui.status === 'downloaded') && ui.notes && <details open className="mt-2 text-xs text-mute" data-testid="update-notes"><summary className="cursor-pointer">{t('update_notes')}</summary><pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap selectable">{ui.notes}</pre></details>}
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <button className="btn" data-testid="update-check" disabled={busy || ui.status === 'disabled'} onClick={checkNow}><Icon name="refresh" size={14} className={ui.status === 'checking' ? 'spin' : ''} />{t('check_now')}</button>
               <button className="btn" data-testid="update-download" disabled={!canDownload} onClick={() => api.updater.download().catch((err: Error) => toast(d, 'bad', err.message))}><Icon name="download" size={14} />{ui.status === 'error' ? t('update_retry') : t('update_download')}</button>
-              <button className="btn btn-primary" data-testid="update-install" disabled={ui.status !== 'downloaded' || !!ui.blocked} onClick={() => api.updater.install().catch((err: Error) => toast(d, 'bad', err.message))}>{portable ? t('update_now') : t('update_install')}</button>
-              {portable && <button className="btn" data-testid="update-restart" disabled={busy || !s.info?.portablePath} onClick={() => api.updater.restart().catch((err: Error) => toast(d, 'bad', err.message))}><Icon name="refresh" size={14} />{t('update_restart_app')}</button>}
+              <button className="btn btn-primary" data-testid="update-install" disabled={ui.status !== 'downloaded'} onClick={() => api.updater.install().catch((err: Error) => toast(d, 'bad', err.message))}>{t('update_install')}</button>
             </div>
             <p className="mt-3 text-[11px] leading-snug text-faint">{t('update_policy')}</p>
             <p className="mt-1 text-[11px] leading-snug text-faint">{t('update_unsigned')}</p>

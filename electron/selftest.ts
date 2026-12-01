@@ -1,6 +1,5 @@
 import { writeFileSync } from 'node:fs';
 import type { EngineService } from './engineService';
-import type { PortableLocation } from './portable/locate';
 import type { AnalysisResult, UpdateEvent } from '../shared/types';
 
 /**
@@ -14,7 +13,6 @@ export interface SelfTestContext {
   version: string;
   packaged: boolean;
   userData: string;
-  portable: PortableLocation | null;
 }
 
 /**
@@ -47,7 +45,6 @@ export async function runSelfTest(ctx: SelfTestContext, out: string): Promise<bo
   const report: Record<string, unknown> = {
     selftest: 1, version: ctx.version, packaged: ctx.packaged, execPath: process.execPath, userData: ctx.userData, pid: process.pid,
     launcher: { PORTABLE_EXECUTABLE_FILE: process.env.PORTABLE_EXECUTABLE_FILE ?? null, PORTABLE_EXECUTABLE_DIR: process.env.PORTABLE_EXECUTABLE_DIR ?? null },
-    portable: ctx.portable,
   };
   let ok = false;
   try {

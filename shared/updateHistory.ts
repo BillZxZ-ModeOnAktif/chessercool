@@ -44,11 +44,3 @@ export function reconcile(history: UpdateHistoryEntry[], currentVersion: string)
       : { ...h, outcome: 'failed' as const, note: `The app is still on ${currentVersion}; the installer did not finish. Your settings and history were not touched.` };
   });
 }
-
-/** The portable helper reported that an update did not complete (and what it did about it): make the history say so. */
-export function applyHelperFailure(history: UpdateHistoryEntry[], f: { from: string; version: string; at: string; note: string }): UpdateHistoryEntry[] {
-  const note = f.note.slice(0, 300);
-  const i = history.findIndex((h) => h.version === f.version && h.from === f.from && (h.outcome === 'failed' || h.outcome === 'installing'));
-  if (i >= 0) return history.map((h, k) => (k === i ? { ...h, outcome: 'failed' as const, note } : h));
-  return addEntry(history, { version: f.version, from: f.from, at: f.at, outcome: 'failed', note });
-}

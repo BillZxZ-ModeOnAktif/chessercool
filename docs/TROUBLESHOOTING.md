@@ -1,6 +1,6 @@
 # Troubleshooting
 
-**"Engine not found" / "Engine error".** Open Settings → Engine → *Restart engine*. If the message mentions a damaged file (SHA-256 mismatch), download the .exe again: the bundled engine files no longer match the manifest created when it was built. Antivirus software that quarantines `stockfish-19.wasm` can cause this; add an exception for the .exe and for its temporary extraction folder.
+**"Engine not found" / "Engine error".** Open Settings → Engine → *Restart engine*. If the message mentions a damaged file (SHA-256 mismatch), reinstall with the latest installer: the bundled engine files no longer match the manifest created when it was built. Antivirus software that quarantines `stockfish-19.wasm` can cause this; add an exception for the install folder.
 
 **Analysis is slow.** Lower *Depth* or use *Fixed time*; check *CPU threads*; enable *Prefer the lite network*. The WebAssembly engine is slower than native Stockfish builds. You can select another UCI engine under Settings → Engine.
 
@@ -16,8 +16,12 @@
 
 **Updates are unavailable.** Builds made without a configured GitHub owner, or dev builds, have updates disabled (Settings → Updates shows why). Only releases from the project's own GitHub repository are used.
 
-**SmartScreen blocks the .exe.** The file is unsigned: [CODE-SIGNING.md](CODE-SIGNING.md).
+**SmartScreen blocks the installer.** The file is unsigned: [CODE-SIGNING.md](CODE-SIGNING.md).
 
 **Where are the logs?** Settings → Application → *Open log folder* (`%APPDATA%\Chess Vision AI\logs`). Logs are JSON lines and rotated. At the default level they record start-up, engine and error events; PGN text, screenshots and tokens are omitted and your Windows user name is masked in paths. Attach them when reporting a bug.
 
-**Reset everything.** Close the app and delete `%APPDATA%\Chess Vision AI`.
+**Reset everything.** Close the app and delete `%APPDATA%\Chess Vision AI` (uninstalling never deletes it).
+
+**An update failed or the app did not restart.** Settings → Application → *Update history* says what happened. Your data is untouched. Check your connection and try again, or download the newest `ChessVisionAI-Setup-x.x.x.exe` from the Releases page and run it: it upgrades the installation in place.
+
+**The installer cannot write to the chosen folder.** Pick a folder you own (the default under `%LOCALAPPDATA%` always works) or run the installer as an administrator for a folder like `C:\Program Files`.

@@ -153,13 +153,14 @@ describe('semver and update policy', () => {
 
 class FakeUpdater extends EventEmitter implements UpdaterLike {
   autoDownload = true; autoInstallOnAppQuit = true; allowDowngrade = true; allowPrerelease = false;
-  feed: unknown = null; installed = 0;
+  feed: unknown = null; installed = 0; disableDifferentialDownload = false;
   nextCheck: () => Promise<void> = async () => {};
   nextDownload: () => Promise<void> = async () => {};
   setFeedURL(o: { provider: 'github'; owner: string; repo: string } | { provider: 'generic'; url: string }) { this.feed = o; }
   async checkForUpdates() { this.emit('checking-for-update'); await this.nextCheck(); }
   async downloadUpdate() { await this.nextDownload(); }
-  quitAndInstall() { this.installed++; }
+  installArgs: unknown[] = [];
+  quitAndInstall(...a: unknown[]) { this.installed++; this.installArgs = a; }
 }
 
 function service(over: Partial<{ isPackaged: boolean; current: string; owner: string; auto: boolean; pre: boolean }> = {}) {
@@ -179,6 +180,7 @@ describe('UpdaterService (1.0.0 → 1.0.1 scenario, with a fake electron-updater
     const { u } = service();
     expect(u.feed).toEqual({ provider: 'github', owner: 'someone', repo: 'chessercool' });
     expect(u.allowDowngrade).toBe(false);
+    expect(u.disableDifferentialDownload).toBe(true);
     expect(u.autoInstallOnAppQuit).toBe(false);
     expect(u.autoDownload).toBe(false);
   });
@@ -202,6 +204,25 @@ describe('UpdaterService (1.0.0 → 1.0.1 scenario, with a fake electron-updater
     expect(u.installed).toBe(0);
     expect(svc.install()).toBe(true);
     expect(u.installed).toBe(1);
+  });
+
+  it('shows the release date, announces the installation and runs the NSIS installer silently with a relaunch', async () => {
+    const { u, svc, events } = service();
+    u.nextCheck = async () => { u.emit('update-available', { version: '1.0.1', releaseDate: '2026-12-01T10:00:00.000Z' }); };
+    await svc.check();
+    expect(events[1]).toMatchObject({ type: 'available', releaseDate: '2026-12-01T10:00:00.000Z' });
+    u.nextDownload = async () => { u.emit('update-downloaded', { version: '1.0.1' }); };
+    await svc.download();
+    expect(svc.install()).toBe(true);
+    expect(events[events.length - 1]).toEqual({ type: 'applying', version: '1.0.1' });
+    expect(u.installArgs).toEqual([true, true]);
+  });
+
+  it('ignores a malformed release date instead of showing it', async () => {
+    const { u, svc, events } = service();
+    u.nextCheck = async () => { u.emit('update-available', { version: '1.0.1', releaseDate: 'not a date' }); };
+    await svc.check();
+    expect((events[1] as { releaseDate?: string }).releaseDate).toBeUndefined();
   });
 
   it('records the install attempt before the installer is launched, and keeps going if recording fails', async () => {

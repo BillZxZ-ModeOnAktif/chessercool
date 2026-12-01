@@ -156,15 +156,15 @@ export type UpdateEvent =
   | { type: 'checking' }
   | {
       type: 'available'; version: string; currentVersion: string; releaseNotes?: string;
-      /** Portable updater: ISO release date, file size in bytes, expected SHA-256, and (if set) why it cannot be applied. */
-      releaseDate?: string; size?: number; sha256?: string; blocked?: string;
+      /** ISO publication date of the release, when GitHub reports one. */
+      releaseDate?: string;
     }
   | { type: 'not-available'; currentVersion: string }
   | { type: 'progress'; percent: number; bytesPerSecond: number; transferred: number; total: number }
-  | { type: 'verifying' }
-  | { type: 'downloaded'; version: string; sha256?: string; size?: number }
+  | { type: 'downloaded'; version: string }
+  /** The installer is about to run: the app closes, installs silently into the same folder and restarts. */
   | { type: 'applying'; version: string }
-  | { type: 'error'; message: string; code?: string };
+  | { type: 'error'; message: string };
 
 export interface CaptureSource {
   id: string;
@@ -198,8 +198,4 @@ export interface AppInfo {
   userDataDir: string;
   packaged: boolean;
   updaterConfigured: boolean;
-  /** True when running from the single-file portable .exe (self-update through the portable updater). */
-  portable: boolean;
-  /** Original portable .exe path when it could be determined reliably. */
-  portablePath: string | null;
 }

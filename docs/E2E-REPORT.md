@@ -1,38 +1,23 @@
-# Windows end-to-end validation report (pre-release)
+# Windows installer end-to-end report
 
-Evidence: GitHub Actions run **46606206681** (workflow "E2E portable self-update (manual)", commit `78c4eaa`, runner `windows-latest`, result **success**): https://github.com/BillZxZ-ModeOnAktif/chessercool/actions/runs/46606206681
-Artifact for manual testing: **`windows-portable-exes`** (in that run): `ChessVisionAI-1.0.0-portable.exe` (A), `ChessVisionAI-1.0.1-portable.exe` (B), `SHA256SUMS.txt`. Logs: artifact `e2e-logs`.
-No user data of any real machine was touched: everything ran on the CI runner's own `%APPDATA%`; the scenarios only clear `%APPDATA%\Chess Vision AI\updates`.
+What was **really run** on a GitHub-hosted Windows runner (`windows-latest`), by `.github/workflows/e2e-installer.yml` (manual) and `scripts/e2e/n*.ps1`. Nothing here comes from unit tests or from a browser. The workflow builds two real NSIS installers (A = 1.0.0, B = 1.0.1 with `latest.yml` and `.blockmap`), installs A **silently** into `C:\Users\runneradmin\Custom Apps\Chess Vision AI` and drives the installed app. Installers from every run are attached to the run as the `windows-installers` artifact.
 
-## 1. Unit tests
-Local: 203 passed, 8 skipped (opt-in real-engine file). Update logic (`tests/portable.test.ts`, 44 tests): semver, GitHub API responses, update detection, progress, SHA-256, wrong checksum, interrupted download, missing assets, original-path detection, helper execution, process exit wait, replacement, backup, rollback, relaunch, user-data preservation. Fake network (no real GitHub). Mutation check done: deliberately breaking rollback / the SHA check makes the matching tests fail.
+**Last full pass of the installer pipeline:** run [46639644110](https://github.com/BillZxZ-ModeOnAktif/chessercool/actions/runs/46639644110), commit `fa7e8c3`: n0–n4 all passed (45 checks). The first run (`eaa171c`) found real problems in the *test scripts* only (version string `1.0.1.0` vs `1.0.1`, uninstall-entry name match); the app itself behaved the same.
 
-## 2. Windows CI
-CI workflow (lint, typecheck, tests, real-engine tests, build, Windows portable build, `windows-update-tests`): success on `8e2f16a`. In the E2E run both portable executables (A 1.0.0, B 1.0.1; each >50 MB, different SHA-256, PE "MZ" header) were built on Windows and the 44 update tests passed again on the Windows runner (this covers the **wrong SHA-256** and **interrupted download** cases, with fake downloads).
+| Scenario | What was checked | Result |
+|---|---|---|
+| n0 Fresh install | exit code 0; install into the custom folder; uninstaller present; 7 Stockfish files under `resources\engine`; licence notices; Start Menu and Desktop shortcut targets; Apps & features entry (version 1.0.0); user-data sentinels unchanged | ✅ |
+| n1 Startup | start via Start Menu shortcut, Desktop shortcut and the exe; version/packaged; no portable launcher variables; Stockfish UCI `ready` from the install folder; engine files match their SHA-256 manifest; real search (depth 22) returns a legal best move; clean shutdown (exit code 0); sentinels unchanged | ✅ |
+| n2 Update failures | `latest.yml` names 1.0.1 + installer + sha512; blockmap exists; **wrong sha512** → update detected, download rejected ("failed verification and was discarded"), still 1.0.0; **connection cut mid-download** → error, still 1.0.0; sentinels unchanged | ✅ |
+| n3 Update 1.0.0 → 1.0.1 | the installed app detects 1.0.1 through electron-updater, downloads, verifies sha512, reports progress and speed, installs silently, version becomes 1.0.1, the app relaunches by itself, same folder and shortcuts, Windows lists 1.0.1, Stockfish works afterwards, update history says installed, sentinels intact | ✅ |
+| n4 Uninstall | silent uninstall exit 0; app files, engine, Start Menu and Desktop shortcuts and Apps entry removed; `%APPDATA%\Chess Vision AI` (sentinels and database) kept | ✅ |
 
-## 3. Portable EXE startup (real Windows run)
-PASS: starts from a folder containing a space; reports version 1.0.0, packaged; `PORTABLE_EXECUTABLE_FILE` = the .exe that was started and `PORTABLE_EXECUTABLE_DIR` = its folder; `process.execPath` = the temporary unpacked copy (so it must not be used for updating: confirmed); the updater resolves the original file correctly; user data path = `%APPDATA%\Chess Vision AI`.
+## Limits of this evidence
+- The update feed was a **local HTTP server on 127.0.0.1** serving the real `latest.yml` and installer (enabled only in builds made with `CVA_E2E_BUILD=1`, which ship `resources\e2e-feed.json`; release builds are checked not to). **Detection of an update from a real GitHub Release has not been tested**: no release exists yet.
+- The NSIS wizard was not looked at (silent mode); page order and wording rely on the electron-builder configuration. The Desktop shortcut is always created and the wizard has no Start-Menu-folder page.
+- "Update failure recovery" covers a bad checksum and a cut connection; the retry that follows was proven by the successful n3 update on the same installation, not by retrying the same download. A failure of the installer itself after the app closed was not simulated.
+- Runner is a clean VM (no SmartScreen prompt, no antivirus). Not tested on a physical Windows 10/11 PC.
+- The installer is unsigned.
+- Test data: only sentinel files and the app's own folder on the disposable runner were touched.
 
-## 4. Stockfish integration (real Windows run)
-PASS: from the portable .exe the bundled engine is found and verified (manifest SHA-256 "verified"), identifies as "Stockfish 19 WASM Multithreaded", and a real 600 ms search from the start position returned `e2e4` at depth 22. Same result from the updated B exe, the restored A exe and from a write-protected folder.
-(A first run of this check failed because of a bug in the self-test code, which read the engine's initial "not started" status; fixed and re-run. The first and second runs are not counted as evidence.)
-
-## 5. Self-update E2E (helper, real executables)
-PASS: with the helper started the same way the app starts it (new verified .exe + `CVA_UPDATE_PLAN`): waits for the old process, moves the original to `.bak`, copies B in, verifies, relaunches, **the new app confirms its start**, backup deleted, original path contains B, B starts again with Stockfish working, no leftover files, sentinel files in `%APPDATA%\Chess Vision AI` byte-identical.
-**Not covered:** clicking *Check for updates / Download / Update now* in the real app (the hand-over from the running app to the helper and the app quitting), and a download from a real GitHub release.
-
-## 6. Rollback E2E
-PASS: (a) new app does not confirm its start → helper noticed, restored the old file, no `.bak` left, old version starts and runs Stockfish; (b) original file cannot be renamed (held open without delete-sharing, `EBUSY`) → after the retry window the helper reports failure (never success), the original is unchanged and still starts; (c) write-protected folder (`icacls` deny) → the app still starts, the updater is disabled with "write-protected … move the .exe to a folder you can write to".
-**Not covered:** antivirus holding the file, a full disk, power loss mid-replace.
-
-## 7. Manual Windows verification — NOT DONE (needs you)
-Download the artifact from the run above and check on a real PC:
-1. Run A: it starts, Analysis works (Stockfish), Settings → Application shows the portable file path.
-2. SmartScreen: the file is unsigned; note what Windows shows.
-3. Live capture of a Chess.com window (never tested on real Windows).
-4. Put A in `C:\Program Files\...` or another protected folder: Settings should explain why updating is blocked.
-5. Full update through the UI requires a real release (tag) — only after you approve.
-
-## Known limits
-* The SHA-256 comes from the same GitHub release as the file: it detects corruption, not a compromised release. No code signing.
-* Runner used software rendering (`CVA_DISABLE_GPU`); real GPUs were not exercised.
+The earlier portable-exe E2E (run 46606206681) tested a design that no longer exists and is not relied upon.

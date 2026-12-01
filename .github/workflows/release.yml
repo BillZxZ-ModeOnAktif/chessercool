@@ -56,7 +56,7 @@ jobs:
       - run: npm run test:real-engine
 
   build:
-    name: Build the portable Windows .exe
+    name: Build the NSIS installer
     runs-on: windows-latest
     needs: verify
     steps:
@@ -72,13 +72,14 @@ jobs:
       - run: npm run licenses
       # No code-signing certificate is configured: the installer is unsigned (see docs/CODE-SIGNING.md).
       - run: npm run dist
-      - run: node scripts/release-metadata.mjs
+      - run: node scripts/verify-release-assets.mjs release
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-exe
+          name: windows-installer
           path: |
-            release/ChessVisionAI-*-portable.exe
-            release/SHA256SUMS.txt
+            release/ChessVisionAI-Setup-*.exe
+            release/ChessVisionAI-Setup-*.exe.blockmap
+            release/latest.yml
           if-no-files-found: error
 
   publish:
@@ -89,16 +90,19 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - uses: actions/download-artifact@v4
         with:
-          name: windows-exe
+          name: windows-installer
           path: release
       - uses: actions/download-artifact@v4
         with:
           name: release-notes
           path: .
-      - name: Assemble release-metadata.json (fails if anything the updater needs is missing)
-        run: node scripts/publish-metadata.mjs "${GITHUB_REF_NAME}"
+      - name: Re-check the downloaded build artifacts
+        run: node scripts/verify-release-assets.mjs release "${GITHUB_REF_NAME#v}"
       # The release is created as a DRAFT, its assets are checked, and only then it is published, so users never see an incomplete release.
       - name: Create the draft release (fails if one already exists)
         env:
@@ -106,7 +110,7 @@ jobs:
         run: |
           FLAGS=""
           case "${GITHUB_REF_NAME}" in *-*) FLAGS="--prerelease";; esac
-          gh release create "${GITHUB_REF_NAME}" "release/ChessVisionAI-${GITHUB_REF_NAME#v}-portable.exe" release/SHA256SUMS.txt release/release-metadata.json \
+          gh release create "${GITHUB_REF_NAME}" "release/ChessVisionAI-Setup-${GITHUB_REF_NAME#v}.exe" "release/ChessVisionAI-Setup-${GITHUB_REF_NAME#v}.exe.blockmap" release/latest.yml \
             --title "Chess Vision AI ${GITHUB_REF_NAME}" --notes-file release-notes.md --verify-tag --draft ${FLAGS}
       - name: Verify the uploaded assets, then publish
         env:
@@ -115,7 +119,7 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           ASSETS=$(gh release view "${GITHUB_REF_NAME}" --json assets --jq '.assets[] | select(.state=="uploaded") | .name')
           echo "$ASSETS"
-          for f in "ChessVisionAI-${VERSION}-portable.exe" SHA256SUMS.txt release-metadata.json; do
+          for f in "ChessVisionAI-Setup-${VERSION}.exe" "ChessVisionAI-Setup-${VERSION}.exe.blockmap" latest.yml; do
             echo "$ASSETS" | grep -Fxq "$f" || { echo "Asset $f is missing from the draft release; leaving it unpublished."; exit 1; }
           done
           gh release edit "${GITHUB_REF_NAME}" --draft=false
