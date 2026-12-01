@@ -6,9 +6,9 @@ $global:StartMenuLnk = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Prog
 $global:DesktopLnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Chess Vision AI.lnk'
 
 function Get-LnkTarget([string]$Lnk) { if (-not (Test-Path $Lnk)) { return $null }; return (New-Object -ComObject WScript.Shell).CreateShortcut($Lnk).TargetPath }
-function Get-InstalledVersion { if (Test-Path $global:AppExe) { return (Get-Item $global:AppExe).VersionInfo.ProductVersion } return $null }
+function Get-InstalledVersion { if (Test-Path $global:AppExe) { return (((Get-Item $global:AppExe).VersionInfo.ProductVersion -split '\.')[0..2] -join '.') } return $null }
 function Get-UninstallEntry {
-  Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue | ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.DisplayName -eq 'Chess Vision AI' } | Select-Object -First 1
+  Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue | ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.DisplayName -like 'Chess Vision AI*' } | Select-Object -First 1
 }
 function Start-Feed([string]$Dir, [int]$Port, [string]$Mode) {
   $p = Start-Process python -ArgumentList "`"$PSScriptRoot\feed_server.py`"", "`"$Dir`"", $Port, $Mode -PassThru -WindowStyle Hidden
