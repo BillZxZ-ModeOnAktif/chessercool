@@ -1,6 +1,5 @@
-// After `electron-builder` has produced the installer: verify the release folder is consistent and write SHA256SUMS.txt.
-//   - the installer name matches ChessVisionAI-Setup-<package.json version>.exe
-//   - latest.yml (read by electron-updater) names this installer, this version, and the installer's real SHA-512
+// After `electron-builder` has produced the portable executable: verify the release folder and write SHA256SUMS.txt.
+//   - the file name matches ChessVisionAI-<package.json version>-portable.exe
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -12,21 +11,11 @@ const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).ver
 const fail = (m) => { console.error(`release-metadata: ${m}`); process.exit(1); };
 
 if (!existsSync(out)) fail('release/ does not exist — run `npm run dist` first.');
-const installer = `ChessVisionAI-Setup-${version}.exe`;
-if (!existsSync(join(out, installer))) fail(`${installer} was not produced (found: ${readdirSync(out).join(', ')})`);
+const exe = `ChessVisionAI-${version}-portable.exe`;
+if (!existsSync(join(out, exe))) fail(`${exe} was not produced (found: ${readdirSync(out).join(', ')})`);
+if (statSync(join(out, exe)).size < 50 * 1048576) fail(`${exe} is suspiciously small.`);
 
-const hash = (file, algo, enc) => createHash(algo).update(readFileSync(join(out, file))).digest(enc);
-const latest = join(out, 'latest.yml');
-if (!existsSync(latest)) fail('latest.yml is missing — electron-updater cannot find updates without it.');
-const yml = readFileSync(latest, 'utf8');
-const field = (k) => (yml.match(new RegExp(`^${k}:\\s*(.+)$`, 'm')) || [])[1]?.trim().replace(/^['"]|['"]$/g, '');
-if (field('version') !== version) fail(`latest.yml version ${field('version')} ≠ package.json ${version}`);
-const fileUrls = [...yml.matchAll(/^\s*-?\s*url:\s*(.+)$/gm)].map((m) => m[1].trim());
-if (!fileUrls.includes(installer)) fail(`latest.yml does not reference ${installer} (it lists: ${fileUrls.join(', ')})`);
-const sha512 = hash(installer, 'sha512', 'base64');
-if (!yml.includes(sha512)) fail('latest.yml sha512 does not match the installer file.');
-
-const assets = readdirSync(out).filter((f) => statSync(join(out, f)).isFile() && /\.(exe|blockmap|yml)$/.test(f)).sort();
-const lines = assets.map((f) => `${hash(f, 'sha256', 'hex')}  ${f}`);
-writeFileSync(join(out, 'SHA256SUMS.txt'), lines.join('\n') + '\n');
-console.log(`OK ${installer}  (${(statSync(join(out, installer)).size / 1048576).toFixed(1)} MiB)\n${lines.join('\n')}`);
+const sha256 = (f) => createHash('sha256').update(readFileSync(join(out, f))).digest('hex');
+const line = `${sha256(exe)}  ${exe}`;
+writeFileSync(join(out, 'SHA256SUMS.txt'), line + '\n');
+console.log(`OK ${exe}  (${(statSync(join(out, exe)).size / 1048576).toFixed(1)} MiB)\n${line}`);

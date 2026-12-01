@@ -26,11 +26,11 @@ A Windows desktop chess **analysis** app: genuine **Stockfish 19** over UCI, a p
 
 ## Download and install
 
-Download `ChessVisionAI-Setup-x.x.x.exe` from the repository's **Releases** page and run it. The installer lets you choose the folder and whether to create a desktop shortcut. The installer is **not code-signed**, so Windows SmartScreen may warn you ([docs/CODE-SIGNING.md](docs/CODE-SIGNING.md)). Details: [docs/INSTALL.md](docs/INSTALL.md). Usage: [docs/USER-MANUAL.md](docs/USER-MANUAL.md). Problems: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+Download `ChessVisionAI-x.x.x-portable.exe` from the repository's **Releases** page and double-click it: no installer, nothing is registered with Windows. It is a portable file, so it does not update itself: to update, download the newer `.exe` and replace the old one (your settings are kept). The file is **not code-signed**, so Windows SmartScreen may warn you ([docs/CODE-SIGNING.md](docs/CODE-SIGNING.md)). Details: [docs/INSTALL.md](docs/INSTALL.md). Usage: [docs/USER-MANUAL.md](docs/USER-MANUAL.md). Problems: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 ## Build from source
 
-Requirements: Node.js 22.13+ and npm. Building the installer needs Windows (or a Windows CI runner).
+Requirements: Node.js 22.13+ and npm. Building the .exe needs Windows (or a Windows CI runner).
 
 ```bash
 npm ci
@@ -41,7 +41,7 @@ npm run typecheck
 npm test                   # unit + integration tests (engine-manager tests use a scripted UCI peer)
 npm run test:real-engine   # runs the genuine Stockfish 19 over UCI (opt-in; also runs in CI)
 npm run dev                # Vite + Electron with hot reload
-npm run dist               # builds release/ChessVisionAI-Setup-<version>.exe (on Windows)
+npm run dist               # builds release/ChessVisionAI-<version>-portable.exe (on Windows)
 ```
 
 ## Releasing
@@ -50,7 +50,7 @@ npm run dist               # builds release/ChessVisionAI-Setup-<version>.exe (o
 2. Bump `version` in `package.json` and add a `## [x.y.z]` section to `CHANGELOG.md` (it becomes the release notes).
 3. `git tag v<version> && git push origin v<version>`.
 
-The **Release** workflow checks the tag is semver and matches `package.json`, refuses to run if a release for the tag already exists, then runs lint, typecheck and all tests (including the real-engine tests), builds the installer on a Windows runner, verifies `latest.yml` against the installer's hash, and publishes `ChessVisionAI-Setup-<version>.exe`, its `.blockmap`, `latest.yml` and `SHA256SUMS.txt` to GitHub Releases. Installed apps then find the update through `latest.yml`. See [docs/UPDATES.md](docs/UPDATES.md).
+The **Release** workflow checks the tag is semver and matches `package.json`, refuses to run if a release for the tag already exists, then runs lint, typecheck and all tests (including the real-engine tests), builds the portable `.exe` on a Windows runner and publishes `ChessVisionAI-<version>-portable.exe` and `SHA256SUMS.txt` to GitHub Releases. See [docs/UPDATES.md](docs/UPDATES.md).
 
 ## Project layout
 
@@ -68,6 +68,6 @@ There is no Chrome extension or native messaging host in this project; see [docs
 ## Known limitations (please read)
 
 - Screenshot recognition was measured on **synthetic** boards, not on real Chess.com screenshots; see [docs/VISION.md](docs/VISION.md). For a piece set it has not seen, review the position and press **Learn from this board** once.
-- The installer is unsigned. No update has been tested against a real published release yet ([docs/STATUS.md](docs/STATUS.md)).
+- The .exe is unsigned and has not been built or run on Windows yet; the portable build has no self-update ([docs/STATUS.md](docs/STATUS.md)).
 - Windows 10/11 x64 only.
 - Live capture has been exercised end to end only against a stand-in window source in a browser (real board detection, recognition and reconnect logic), not against a live Chess.com page on Windows ([docs/STATUS.md](docs/STATUS.md)).

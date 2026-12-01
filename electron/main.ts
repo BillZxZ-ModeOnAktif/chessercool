@@ -124,7 +124,7 @@ function handle<A extends z.ZodType | null, R>(channel: string, schema: A, fn: (
 function appInfo(): AppInfo {
   return {
     name: app.getName(), version: app.getVersion(), repositoryUrl: repoUrl, platform: `${process.platform} ${process.arch}`,
-    userDataDir: userData, packaged: app.isPackaged, updaterConfigured: !validateRepo(repoConfig) && app.isPackaged,
+    userDataDir: userData, packaged: app.isPackaged, updaterConfigured: !validateRepo(repoConfig) && app.isPackaged && !process.env.PORTABLE_EXECUTABLE_FILE,
   };
 }
 
@@ -281,6 +281,7 @@ async function boot(): Promise<void> {
     updater: autoUpdater as unknown as UpdaterLike,
     currentVersion: app.getVersion(),
     isPackaged: app.isPackaged,
+    portable: !!process.env.PORTABLE_EXECUTABLE_FILE,
     repo: repoConfig,
     getSettings: () => settings.get().updates,
     emit: (e: UpdateEvent) => {

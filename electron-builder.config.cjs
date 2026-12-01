@@ -1,7 +1,7 @@
 /**
- * electron-builder configuration → NSIS installer `ChessVisionAI-Setup-<version>.exe`.
+ * electron-builder configuration → a single portable executable `ChessVisionAI-<version>-portable.exe` (no installer).
  *
- * Code signing: NOT configured. No certificate is referenced here, so the installer is unsigned and Windows
+ * Code signing: NOT configured. No certificate is referenced here, so the executable is unsigned and Windows
  * SmartScreen may warn on first run (see docs/CODE-SIGNING.md). Do not describe the build as signed unless a real
  * certificate has been added to the release workflow.
  */
@@ -18,7 +18,7 @@ module.exports = {
   appId: 'com.chessvisionai.app',
   productName: 'Chess Vision AI',
   copyright: 'Copyright © Chess Vision AI contributors. Licensed under GPL-3.0-or-later.',
-  artifactName: 'ChessVisionAI-Setup-${version}.${ext}',
+  artifactName: 'ChessVisionAI-${version}-portable.${ext}',
   directories: { output: 'release', buildResources: 'build' },
   files: [
     'dist/**/*',
@@ -37,24 +37,12 @@ module.exports = {
   compression: 'normal',
   forceCodeSigning: false,
   win: {
-    target: [{ target: 'nsis', arch: ['x64'] }],
+    target: [{ target: 'portable', arch: ['x64'] }],
     icon: 'build/icon.png',
     // No `certificateFile` / `signtoolOptions`: unsigned on purpose until a real certificate is available.
   },
-  nsis: {
-    oneClick: false,
-    perMachine: false,
-    allowElevation: true,
-    allowToChangeInstallationDirectory: true,
-    createDesktopShortcut: false, // asked during installation instead (build/installer.nsh)
-    createStartMenuShortcut: true,
-    shortcutName: 'Chess Vision AI',
-    runAfterFinish: true,
-    license: 'build/license.txt',
-    include: 'build/installer.nsh',
-    // User data (settings, history, learned templates, logs) lives in %APPDATA%\Chess Vision AI and is never removed.
-    deleteAppDataOnUninstall: false,
-    differentialPackage: true,
-  },
+  // Portable target: one self-extracting .exe, nothing is installed or registered. Settings/history live in
+  // %APPDATA%/Chess Vision AI and are not removed by deleting the .exe.
+  portable: { artifactName: 'ChessVisionAI-${version}-portable.exe' },
   publish: [{ provider: 'github', owner, repo: name, releaseType: 'release' }],
 };

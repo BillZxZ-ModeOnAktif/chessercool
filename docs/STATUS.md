@@ -2,7 +2,7 @@
 
 This page lists what was **actually run** while building this version, and what was **not**. Nothing here is marked done on the strength of "the code looks right".
 
-Environment used for development: a Linux sandbox. It could run Node, Vitest, headless Chrome and the **real Stockfish 19 (WASM) over UCI**. It could not run the Electron binary, build the Windows installer, capture a real window, or publish to GitHub (see below). A real Windows machine and the CI workflows are needed to close the gaps.
+Environment used for development: a Linux sandbox. It could run Node, Vitest, headless Chrome and the **real Stockfish 19 (WASM) over UCI**. It could not run the Electron binary, build the Windows .exe, capture a real window, or publish to GitHub (see below). A real Windows machine and the CI workflows are needed to close the gaps.
 
 Legend: ✅ run and passing · 🟡 partly verified · ❌ not verified here · — not applicable
 
@@ -18,10 +18,10 @@ Legend: ✅ run and passing · 🟡 partly verified · ❌ not verified here · 
 | Train vs engine, Game review screens | 🟡 | driven in headless Chrome against the **real engine through a dev-only bridge** (`scripts/uiBridge.ts`): play a game, engine replies with the applied strength shown, take back, resign, Maximum, Black side, review of a Fool's Mate (accuracy, blunder + "allows mate in 1", practice drill graded). Not covered: long games, Electron |
 | FEN validation, PGN parse/export, move tree, position sync | ✅ | `tests/chess.test.ts` |
 | Settings corruption fallback, DB migrations, logging | ✅ | `tests/app.test.ts` |
-| Updater policy (no downgrade, pre-release opt-in, no silent install, retry after failed download, install attempt recorded) | 🟡 | tested with a **fake electron-updater**. Not against a real GitHub release |
+| Updater policy (not used by the portable build: it is disabled there, tested with a fake; no downgrade, pre-release opt-in, no silent install, retry after failed download, install attempt recorded) | 🟡 | tested with a **fake electron-updater**. Not against a real GitHub release |
 | Update history / failed-install detection | ✅ (logic) | `tests/updateHistory.test.ts`; the Electron wiring that writes `update-history.json` is typechecked only |
 | Settings → Application panel | 🟡 | driven in headless Chrome with a scripted updater: check on open, available, failed download → retry, downloaded → install enabled, history |
-| Auto-update end to end (install A → publish B → update) | ❌ | needs a real release |
+| Auto-update end to end | — | not applicable to the portable build; updating is a manual replace |
 | Fair-play capture guard | ✅ | unit tests (`tests/capture.test.ts`, `tests/app.test.ts`) |
 | Capture helpers (source ids, errors, titles, frame checks) | ✅ | `tests/capture.test.ts` |
 | Live Capture panel | 🟡 | headless Chrome with **stand-in window sources and a rendered screenshot**: list, refusal reasons, Test capture checklist, preview with board frame, start, recognition → board, browser restart → reconnect, minimised → waits, window gone → clear error. The real recogniser and detector ran on the picture. **Not tested: Electron's `desktopCapturer`, a real Chrome window, or a real Chess.com page on Windows** |
@@ -30,17 +30,17 @@ Legend: ✅ run and passing · 🟡 partly verified · ❌ not verified here · 
 | Renderer production build | ✅ | `vite build`; CI and a test check that no UI-test code or relaxed CSP is in the bundle |
 | IPC surface consistency (preload ↔ main), app:// path safety | ✅ | `tests/renderer.test.ts` |
 | Electron main process launching, `app://` in Electron, `desktopCapturer` | ❌ | the Electron binary could not be run here; main-process code is typechecked and its pure parts are tested |
-| NSIS installer (`ChessVisionAI-Setup-x.x.x.exe`) | ❌ | configuration written; **no installer was built here**. CI's `package` job builds it on Windows |
-| Install/uninstall behaviour (shortcut prompt, user data kept) | ❌ | by configuration only, untested |
+| Portable exe (`ChessVisionAI-x.x.x-portable.exe`) | ❌ | configuration written; **no .exe was built or run here**. CI's `package` job builds it on Windows. Unverified: that the bundled engine files are found when the portable file self-extracts |
 | Native messaging host registration | — | there is none; see [EXTENSION.md](EXTENSION.md) |
-| GitHub repository, Release, Actions runs | ❌ | see "GitHub" below |
+| GitHub repository | ✅ | pushed, commit verified via API |
+| Actions runs, Release | ❌ | not observed / not created yet |
 | Code signing | — | **not signed**, by design ([CODE-SIGNING.md](CODE-SIGNING.md)) |
 
 ## GitHub
-The repository `chessercool` has **not** been created by this work unless the final report says it was verified. The sandbox's GitHub credential was expired/invalid when tried, and nothing was created or pushed in that case. Steps for the owner are in [../README.md](../README.md#releasing).
+The public repository `BillZxZ-ModeOnAktif/chessercool` exists and `main` was pushed and verified through the API. No Actions run had been observed and no Release or tag exists yet when this was written; check the Actions tab for the real state.
 
 ## First things to do on a Windows machine
 1. `npm ci && npm run prepare:engine && npm run lint && npm test && npm run test:real-engine`.
 2. `npm run dev` — launches the Electron app; try Live capture on an analysis board, Train, Review.
-3. `npm run configure:repo -- <your-github-user>`, push to GitHub, let **CI** build the installer; install it on a clean machine.
+3. `npm run configure:repo -- <your-github-user>`, push to GitHub, let **CI** build the portable .exe; run it on a clean machine.
 4. Tag `v1.0.0`; confirm the Release assets; tag `v1.0.1` and test the in-app update.

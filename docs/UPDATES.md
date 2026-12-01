@@ -1,5 +1,7 @@
 # Updates
 
+> **Portable build (current release format).** The app ships as a single `ChessVisionAI-x.x.x-portable.exe`, and `electron-updater` cannot replace a portable file. In this build the in-app updater is therefore **disabled**: Settings → Application says so and shows the Releases URL. To update, download the newer `.exe` and replace the old one; settings and history in `%APPDATA%\Chess Vision AI` are kept. The in-app check/download/install flow below applies only if the project later ships an installer build again (the code and its tests are still in place).
+
 ## How it works
 - The app uses `electron-updater` with the **GitHub provider fixed in code** (owner/repo from `repo.config.json`). There is no user-editable feed URL and no other host.
 - It reads `latest.yml` from the repository's latest GitHub Release, compares versions as strict semver and only ever offers a **newer** version. Downgrades are disabled. Pre-releases are only offered if you opt in.
@@ -19,7 +21,7 @@
 ## Publishing an update (maintainers)
 1. Bump `version` in `package.json`, add a `## [X.Y.Z]` section to `CHANGELOG.md`.
 2. `git tag vX.Y.Z && git push origin vX.Y.Z`.
-3. The Release workflow (semver tag, no existing release for the tag, lint + typecheck + all tests first, nothing published if any step fails) builds and publishes `ChessVisionAI-Setup-X.Y.Z.exe`, `.blockmap`, `latest.yml`, `SHA256SUMS.txt`.
+3. The Release workflow (semver tag, no existing release for the tag, lint + typecheck + all tests first, nothing published if any step fails) builds and publishes `ChessVisionAI-X.Y.Z-portable.exe` and `SHA256SUMS.txt`.
 
 ## Testing an update end to end
 Install version A from a release, publish version B (> A), start A → *Settings → Check for updates*. This has **not** been exercised against a real GitHub release yet (see [STATUS.md](STATUS.md)); the update *policy* is unit-tested with a fake updater.

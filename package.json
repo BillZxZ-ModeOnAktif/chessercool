@@ -34,7 +34,7 @@
     "gen:icon": "node scripts/gen-icon.mjs",
     "licenses": "node scripts/collect-licenses.mjs",
     "configure:repo": "node scripts/configure-repo.mjs",
-    "dist": "npm run build && electron-builder --config electron-builder.config.cjs --win nsis --x64 --publish never",
+    "dist": "npm run build && electron-builder --config electron-builder.config.cjs --win portable --x64 --publish never",
     "release:metadata": "node scripts/release-metadata.mjs",
     "ui:mock": "vite build --mode uitest --outDir dist-uitest",
     "release:notes": "node scripts/release-notes.mjs",

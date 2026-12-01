@@ -41,7 +41,7 @@ jobs:
           if grep -q "127.0.0.1:8766" dist/index.html; then echo "UI-test CSP relaxation leaked into production"; exit 1; fi
 
   package:
-    name: Build the Windows installer (artifact only, not published)
+    name: Build the portable Windows .exe (artifact only, not published)
     runs-on: windows-latest
     needs: test
     steps:
@@ -57,10 +57,8 @@ jobs:
       - run: node scripts/release-metadata.mjs
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-installer
+          name: windows-exe
           path: |
-            release/ChessVisionAI-Setup-*.exe
-            release/*.blockmap
-            release/latest.yml
+            release/ChessVisionAI-*-portable.exe
             release/SHA256SUMS.txt
           if-no-files-found: error
