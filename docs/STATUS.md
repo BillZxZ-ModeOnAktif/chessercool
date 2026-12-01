@@ -24,7 +24,7 @@ Legend: ✅ run and passing · 🟡 partly verified · ❌ not verified here · 
 | **Portable self-update: release metadata, semver, asset/URL validation, SHA256SUMS parsing** | ✅ | `tests/portable.test.ts` (rate limit, 404, bad JSON, drafts, pre-releases, foreign URLs, missing assets/checksum) |
 | **Portable self-update: original-exe detection** (`PORTABLE_EXECUTABLE_FILE`, not `process.execPath`; temp dir, write-protected folder) | ✅ (logic) | tests with Windows-style paths. The real launcher variables are **not yet observed on Windows** |
 | **Portable self-update: verified download** (progress, speed, SHA-256, size, MZ header, interrupted, redirect/host allow-list) | ✅ | tests with fake `fetch` streams. Not against real GitHub |
-| **Update helper: wait for exit, backup, replace, verify, relaunch, confirm, rollback, user data untouched** | ✅ (POSIX) / 🟡 (Windows) | `tests/portable.test.ts` with real files and real child processes (incl. rename-retry for a locked file, copy failure, no-confirmation → rollback); also run once as compiled production code with real spawn. Windows behaviour is covered by CI job `windows-update-tests` (**not yet run**) |
+| **Update helper: wait for exit, backup, replace, verify, relaunch, confirm, rollback, user data untouched** | ✅ | `tests/portable.test.ts` with real files and real child processes (incl. rename-retry for a locked file, copy failure, no-confirmation → rollback); also run once as compiled production code with real spawn. The same tests **passed on a real Windows runner** (CI job `windows-update-tests`, commit `8e2f16a`) |
 | **Portable self-update end to end on Windows** (real .exe A → B) | ❌ | manual workflow `e2e-portable-update.yml` written, **never run**; and a real release-based update has not been done. **Do not treat the self-update as proven until this has passed** |
 | Fair-play capture guard | ✅ | unit tests (`tests/capture.test.ts`, `tests/app.test.ts`) |
 | Capture helpers (source ids, errors, titles, frame checks) | ✅ | `tests/capture.test.ts` |
@@ -34,7 +34,7 @@ Legend: ✅ run and passing · 🟡 partly verified · ❌ not verified here · 
 | Renderer production build | ✅ | `vite build`; CI and a test check that no UI-test code or relaxed CSP is in the bundle |
 | IPC surface consistency (preload ↔ main), app:// path safety | ✅ | `tests/renderer.test.ts` |
 | Electron main process launching, `app://` in Electron, `desktopCapturer` | ❌ | the Electron binary could not be run here; main-process code is typechecked and its pure parts are tested |
-| Portable exe (`ChessVisionAI-x.x.x-portable.exe`) | ❌ | configuration written; **no .exe was built or run here**. CI's `package` job builds it on Windows. Unverified: that the bundled engine files are found when the portable file self-extracts |
+| Portable exe (`ChessVisionAI-x.x.x-portable.exe`) build | ✅ built / ❌ not run | GitHub Actions CI (`package` job on `windows-latest`) built it successfully for commit `8e2f16a` (artifact `windows-exe`, ~187 MB zipped). **Nobody has launched it yet**: unverified that it starts, that the bundled engine files are found after self-extraction, and what `PORTABLE_EXECUTABLE_FILE` really contains |
 | Native messaging host registration | — | there is none; see [EXTENSION.md](EXTENSION.md) |
 | GitHub repository | ✅ | pushed, commit verified via API |
 | Actions runs, Release | ❌ | not observed / not created yet |
