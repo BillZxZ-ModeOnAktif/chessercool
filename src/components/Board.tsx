@@ -19,6 +19,8 @@ export interface BoardProps {
   arrows: ArrowSpec[];
   squares: SquareSpec[];
   interactive: boolean;
+  /** Let only this side move (training: you cannot move the engine's pieces). */
+  movableColor?: 'white' | 'black';
   onMove: (from: string, to: string, promotion?: string) => void;
 }
 
@@ -37,6 +39,7 @@ export const Board = memo(function Board(p: BoardProps) {
   const dests = useMemo(() => {
     try { return legalDests(p.fen) as unknown as Map<Key, Key[]>; } catch { return new Map<Key, Key[]>(); }
   }, [p.fen]);
+  const canMove = p.interactive && (!p.movableColor || p.movableColor === turn);
   const check = useMemo(() => (p.overlay.showCheck ? checkSquare(p.fen) : null), [p.fen, p.overlay.showCheck]);
 
   useEffect(() => {
@@ -66,9 +69,9 @@ export const Board = memo(function Board(p: BoardProps) {
       fen: placementOf(p.fen), orientation: p.orientation, turnColor: turn,
       lastMove: p.lastMove ? [p.lastMove.from as Key, p.lastMove.to as Key] : undefined,
       check: check ? turn : false,
-      movable: { color: p.interactive ? turn : undefined, dests: p.interactive ? dests : new Map() },
+      movable: { color: canMove ? turn : undefined, dests: canMove ? dests : new Map() },
     });
-  }, [p.fen, p.orientation, p.lastMove, check, dests, p.interactive, turn]);
+  }, [p.fen, p.orientation, p.lastMove, check, dests, canMove, turn]);
 
   return (
     <div className={`board-wrap theme-${p.boardTheme}`} data-testid="board">

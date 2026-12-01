@@ -20,6 +20,8 @@ export function Sidebar() {
     <nav className="flex min-h-0 w-[236px] shrink-0 flex-col gap-1 border-r border-line bg-panel px-3 py-4" aria-label="Main">
       <div className="mb-4 flex items-center gap-2.5 px-2"><Logo size={30} /><div className="leading-tight"><div className="font-semibold">Chess Vision</div><div className="text-[11px] uppercase tracking-[.18em] text-accent">AI</div></div></div>
       {item('target', t('nav_analysis'), () => d({ type: 'view', view: 'analysis' }), s.view === 'analysis', 'nav-analysis')}
+      {item('cpu', t('nav_train'), () => d({ type: 'view', view: 'train' }), s.view === 'train', 'nav-train')}
+      {item('layers', t('nav_review'), () => d({ type: 'view', view: 'review' }), s.view === 'review', 'nav-review')}
       {item('file', t('nav_pgn'), open('pgn'), false, 'nav-pgn')}
       {item('keyboard', t('nav_fen'), open('fen'), false, 'nav-fen')}
       {item('camera', t('nav_screenshot'), open('shot'), false, 'nav-shot')}

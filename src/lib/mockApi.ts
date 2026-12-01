@@ -18,6 +18,7 @@ export function installMockApi(): void {
   let history: HistoryEntry[] = [];
   const status: EngineStatus = { state: 'ready', name: 'UI TEST — no engine', kind: 'bundled-lite', maxThreads: 8, message: 'UI-TEST ONLY — NOT AN ENGINE' };
   const noop = () => () => undefined;
+  const bridge = (window as unknown as { __cvaBridge?: string }).__cvaBridge ?? null;
   const api: CvaApi = {
     app: { info: async () => ({ name: 'Chess Vision AI', version: '0.0.0-uitest', repositoryUrl: 'https://github.com/OWNER/chess-vision-ai', platform: 'uitest', userDataDir: '(none)', packaged: false, updaterConfigured: false }), openExternal: async () => false, openLogFolder: async () => undefined },
     settings: {
@@ -25,7 +26,8 @@ export function installMockApi(): void {
       update: async (patch) => { settings = JSON.parse(JSON.stringify({ ...settings, ...Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, { ...(settings as unknown as Record<string, object>)[k], ...(v as object) }])) })) as AppSettings; return settings; },
       reset: async () => { settings = defaultSettings(8); return settings; },
     },
-    engine: {
+    // Without a bridge nothing is ever evaluated. With `window.__cvaBridge` (scripts/uiBridge.ts) requests go to the REAL Stockfish.
+    engine: bridge ? bridged(bridge, () => status) : {
       status: async () => status, start: async () => status, restart: async () => status,
       analyze: async () => 0, stop: async () => undefined, chooseExecutable: async () => null, useBundled: async () => status,
       onStatus: noop, onUpdate: noop, onResult: noop,
@@ -53,4 +55,23 @@ export function installMockApi(): void {
     updater: { check: async () => undefined, download: async () => undefined, install: async () => false, onEvent: noop },
   };
   (window as unknown as { cva: CvaApi }).cva = api;
+}
+
+/** Forwards engine calls to scripts/uiBridge.ts (real Stockfish) over HTTP + server-sent events. UI-test builds only. */
+function bridged(base: string, fallback: () => EngineStatus): CvaApi['engine'] {
+  const listeners = { status: new Set<(v: never) => void>(), update: new Set<(v: never) => void>(), result: new Set<(v: never) => void>() };
+  let last: EngineStatus | null = null;
+  const es = new EventSource(`${base}/events`);
+  for (const k of ['status', 'update', 'result'] as const) {
+    es.addEventListener(k, (e) => { const v = JSON.parse((e as MessageEvent).data); if (k === 'status') last = v; listeners[k].forEach((f) => f(v as never)); });
+  }
+  const sub = <T,>(k: keyof typeof listeners) => (cb: (v: T) => void) => { listeners[k].add(cb as never); return () => { listeners[k].delete(cb as never); }; };
+  const post = async (path: string, body?: unknown) => { const r = await fetch(`${base}${path}`, { method: 'POST', body: JSON.stringify(body ?? {}) }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error ?? 'bridge error'); return j; };
+  const st = async () => last ?? ((await (await fetch(`${base}/status`)).json()) as EngineStatus) ?? fallback();
+  return {
+    status: st, start: st, restart: st, useBundled: st, chooseExecutable: async () => null,
+    analyze: async (req) => (await post('/analyze', req)).id as number,
+    stop: async () => { await post('/stop'); },
+    onStatus: sub('status'), onUpdate: sub('update'), onResult: sub('result'),
+  };
 }

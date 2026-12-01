@@ -5,7 +5,7 @@ import { addLine, addMove, createTree, deleteSubtree, promoteToMain, type MoveTr
 import type { AnalysisResult, AnalysisUpdate, AppInfo, AppSettings, EngineStatus, HistoryEntry, Score, UpdateEvent } from '../../shared/types';
 
 export type DialogKind = null | 'fen' | 'pgn' | 'shot' | 'capture';
-export type ViewKind = 'analysis' | 'settings';
+export type ViewKind = 'analysis' | 'settings' | 'train' | 'review';
 
 export interface Toast { id: number; kind: 'info' | 'good' | 'warn' | 'bad'; text: string }
 

@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { validateFen } from '../../shared/chess/fen';
 import { parseBestMove, parseId, parseInfo, parseOption, toEngineLine, type UciOption } from '../../shared/uci/parse';
-import type { AnalysisRequest, AnalysisResult, AnalysisUpdate, EngineLine, EngineStatus } from '../../shared/types';
+import type { AnalysisRequest, AnalysisResult, AnalysisUpdate, EngineCapabilities, EngineLine, EngineStatus, StrengthApplied } from '../../shared/types';
 import { nullLogger, type Logger } from '../logger';
 import type { EngineTransport, SpawnSpec, TransportFactory } from './transport';
 
@@ -39,6 +39,7 @@ interface Search {
   timeMs: number;
   hashfull?: number;
   stopRequested: boolean;
+  strengthApplied?: StrengthApplied;
 }
 
 type Phase = 'off' | 'starting' | 'idle' | 'syncing' | 'searching' | 'stopping';
@@ -63,6 +64,9 @@ export class EngineManager extends EventEmitter {
   private config: EngineConfig = { threads: 1, hashMb: 64 };
   private appliedConfig: Partial<EngineConfig> = {};
   private appliedMultiPv = 0;
+  /** Last value sent for each strength option, so unchanged ones are not resent. */
+  private appliedStrengthOpts = new Map<string, string>();
+  private lastStrength: StrengthApplied | undefined;
   private integrity: EngineStatus['integrity'] = 'unchecked';
   private lastError: string | undefined;
   private waiters: Array<{ re: RegExp; resolve: (line: string) => void; reject: (e: Error) => void }> = [];
@@ -103,9 +107,24 @@ export class EngineManager extends EventEmitter {
     };
     const thr = this.options.get('Threads');
     if (thr?.max) base.maxThreads = thr.max;
+    if (this.options.size) base.capabilities = this.capabilities();
     base.threads = this.appliedConfig.threads;
     base.hashMb = this.appliedConfig.hashMb;
     return base;
+  }
+
+  /** The strength-related options this engine build advertises. Nothing is assumed: an option that is not listed is absent. */
+  capabilities(): EngineCapabilities {
+    const lim = this.options.get('UCI_LimitStrength');
+    const elo = this.options.get('UCI_Elo');
+    const skill = this.options.get('Skill Level');
+    return {
+      limitStrength: !!lim && lim.type === 'check',
+      elo: elo && elo.type === 'spin' ? { min: elo.min ?? 1320, max: elo.max ?? 3190 } : null,
+      skillLevel: skill && skill.type === 'spin' ? { min: skill.min ?? 0, max: skill.max ?? 20 } : null,
+      multiPv: this.options.has('MultiPV'),
+      showWdl: this.options.has('UCI_ShowWDL'),
+    };
   }
 
   private emitStatus(): void { this.emit('status', this.status()); }
@@ -127,6 +146,8 @@ export class EngineManager extends EventEmitter {
     this.idName = this.idAuthor = undefined;
     this.appliedConfig = {};
     this.appliedMultiPv = 0;
+    this.appliedStrengthOpts.clear();
+    this.lastStrength = undefined;
     this.emitStatus();
     this.log.info('starting engine', { kind: launch.kind, label: launch.label });
 
@@ -312,11 +333,52 @@ export class EngineManager extends EventEmitter {
       this.setOpt('MultiPV', req.multiPv);
       this.appliedMultiPv = req.multiPv;
     }
+    this.lastStrength = this.applyStrength(req);
+  }
+
+  private setStrengthOpt(name: string, value: string | number): void {
+    const v = String(value);
+    if (this.appliedStrengthOpts.get(name) === v) return;
+    this.setOpt(name, v);
+    this.appliedStrengthOpts.set(name, v);
+  }
+
+  /**
+   * Apply (or reset) the playing-strength limit. Only options the engine advertised are touched, the value is clamped to the
+   * advertised range, and the outcome is reported on the result so the UI never claims a strength that was not applied.
+   * A request without `strength` always restores full strength, so analysis after a training game is never weakened.
+   */
+  private applyStrength(req: AnalysisRequest): StrengthApplied {
+    const lim = this.options.get('UCI_LimitStrength');
+    const elo = this.options.get('UCI_Elo');
+    const skill = this.options.get('Skill Level');
+    const want = req.strength;
+    const clamp = (v: number, o: UciOption, lo: number, hi: number) => Math.max(o.min ?? lo, Math.min(o.max ?? hi, Math.round(v)));
+    const full = () => {
+      if (lim) this.setStrengthOpt('UCI_LimitStrength', 'false');
+      if (skill) this.setStrengthOpt('Skill Level', skill.max ?? 20);
+    };
+    if (!want || (want.elo === undefined && want.skill === undefined)) { full(); return { mode: 'full' }; }
+    if (want.elo !== undefined && lim && elo) {
+      const v = clamp(want.elo, elo, 1320, 3190);
+      this.setStrengthOpt('UCI_LimitStrength', 'true');
+      this.setStrengthOpt('UCI_Elo', v);
+      if (skill) this.setStrengthOpt('Skill Level', skill.max ?? 20);
+      return { mode: 'elo', value: v, note: v !== want.elo ? `Requested ${want.elo}; this engine accepts ${elo.min ?? 1320}-${elo.max ?? 3190}.` : undefined };
+    }
+    if (want.skill !== undefined && skill) {
+      const v = clamp(want.skill, skill, 0, 20);
+      if (lim) this.setStrengthOpt('UCI_LimitStrength', 'false');
+      this.setStrengthOpt('Skill Level', v);
+      return { mode: 'skill', value: v, note: want.elo !== undefined ? 'UCI_Elo is not available in this engine build; used Skill Level instead.' : undefined };
+    }
+    full();
+    return { mode: 'unsupported', note: 'This engine build does not advertise UCI_Elo or Skill Level, so it plays at full strength.' };
   }
 
   private beginSearch(job: { id: number; req: AnalysisRequest }): void {
     const { req } = job;
-    this.active = { id: job.id, req, lines: new Map(), depth: 0, nodes: 0, nps: 0, timeMs: 0, stopRequested: false };
+    this.active = { id: job.id, req, lines: new Map(), depth: 0, nodes: 0, nps: 0, timeMs: 0, stopRequested: false, strengthApplied: this.lastStrength };
     this.phase = 'searching';
     this.t!.write(`position fen ${req.fen}`);
     let go = 'go';
@@ -400,7 +462,7 @@ export class EngineManager extends EventEmitter {
   }
 
   private emitResult(s: Search, bestMove: string | null, ponder: string | null, cancelled: boolean): void {
-    const result: AnalysisResult = { ...this.snapshot(s), bestMove, ponder, cancelled };
+    const result: AnalysisResult = { ...this.snapshot(s), bestMove, ponder, cancelled, strengthApplied: s.strengthApplied };
     this.emit('result', result);
   }
 

@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { tacticsFor, type TacticTag } from '../../shared/review';
 import { hangingPieces, nullMoveFen, pvToSteps } from '../../shared/chess/position';
 import { formatScore, scoreForWhite } from '../../shared/uci/parse';
 import type { EngineLine, Score } from '../../shared/types';
@@ -37,6 +38,7 @@ export function EnginePanel() {
   const engineOk = eng.state === 'ready' || eng.state === 'searching';
   const running = s.analysis.running;
   const top: EngineLine | undefined = lines[0];
+  const tac = useMemo(() => { try { return tacticsFor(fen, lines).filter((x) => x.k !== 'hanging'); } catch { return []; } }, [fen, lines]);
   const notes = useMemo(() => { try { return hangingPieces(fen); } catch { return []; } }, [fen]);
 
   const statusLabel =
@@ -109,13 +111,14 @@ export function EnginePanel() {
           {lines.map((l) => <LineRow key={l.multipv} line={l} fen={fen} turn={turn} selected={s.selectedLine === l.multipv} />)}
         </ol>
 
-        {(s.threat || notes.length > 0) && (
+        {(s.threat || notes.length > 0 || tac.length > 0) && (
           <div className="border-t border-line px-4 py-3 text-sm">
             <div className="mb-1 text-xs uppercase tracking-wide text-faint">{t('tactics')}</div>
             {s.threat && s.threat.fen === fen && (
               <div className="mb-1 flex items-center gap-2 text-mute"><span className="inline-block h-2 w-2 rounded-full" style={{ background: s.settings?.overlay.threatColor }} />
                 {t('threats')}: <span className="mono text-fg">{(() => { const nf = nullMoveFen(fen); const st = nf ? pvToSteps(nf, s.threat!.pv, 1) : []; return st[0]?.san ?? s.threat!.move; })()}</span></div>
             )}
+            {tac.length > 0 && <div className="mb-1 flex flex-wrap gap-1" data-testid="tactic-chips">{tac.map((x, i) => <span key={i} className="chip !text-fg">{tacticText(x, t)}</span>)}</div>}
             {notes.length > 0 && (
               <div className="text-mute">{t('hanging')}: {notes.map((n) => <span key={n.square} className="chip mr-1" title={n.reason}>{n.piece.toUpperCase()}{n.square}</span>)}</div>
             )}
@@ -154,4 +157,16 @@ function LineRow({ line, fen, turn, selected }: { line: EngineLine; fen: string;
       </div>
     </li>
   );
+}
+
+function tacticText(x: TacticTag, t: TFn): string {
+  switch (x.k) {
+    case 'forcedMate': return t('tac_forcedMate', { n: x.n });
+    case 'matedSoon': return t('tac_matedSoon', { n: x.n });
+    case 'winsPiece': return t('tac_winsPiece', { piece: t(`piece_${x.piece}` as never), san: x.san });
+    case 'givesCheck': return t('tac_givesCheck', { san: x.san });
+    case 'promotes': return t('tac_promotes', { san: x.san });
+    case 'onlyMove': return t('tac_onlyMove', { san: x.san });
+    case 'hanging': return t('tac_hanging', { list: x.pieces.join(' ') });
+  }
 }

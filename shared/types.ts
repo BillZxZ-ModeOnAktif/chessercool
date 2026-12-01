@@ -28,7 +28,31 @@ export interface AnalysisRequest {
   /** Optional UCI moves (from `fen`) to restrict the root search to (searchmoves). */
   searchMoves?: string[];
   /** Tag so callers can tell their search apart from e.g. a threat search. */
-  purpose?: 'main' | 'threat';
+  purpose?: 'main' | 'threat' | 'train' | 'review';
+  /** Caller-chosen label echoed back in the result, so independent features can recognise their own searches. */
+  tag?: string;
+  /** Limit the engine's playing strength (training opponents). Omitted = full strength; the engine is reset to unlimited. */
+  strength?: StrengthSpec;
+}
+
+/** Ask for a weaker engine. `elo` uses UCI_LimitStrength + UCI_Elo; `skill` uses the older "Skill Level" option (0-20). */
+export interface StrengthSpec { elo?: number; skill?: number }
+
+/** How the strength request was actually applied by this engine build (never assumed). */
+export interface StrengthApplied {
+  mode: 'elo' | 'skill' | 'full' | 'unsupported';
+  /** The value sent to the engine (after clamping to the advertised range), if any. */
+  value?: number;
+  note?: string;
+}
+
+/** Which strength-related UCI options the running engine build advertises. */
+export interface EngineCapabilities {
+  limitStrength: boolean;
+  elo: { min: number; max: number } | null;
+  skillLevel: { min: number; max: number } | null;
+  multiPv: boolean;
+  showWdl: boolean;
 }
 
 export interface AnalysisUpdate {
@@ -44,6 +68,8 @@ export interface AnalysisUpdate {
 }
 
 export interface AnalysisResult extends AnalysisUpdate {
+  /** What the strength limiter actually did for this search. */
+  strengthApplied?: StrengthApplied;
   bestMove: string | null;
   ponder?: string | null;
   /** True when the search was cancelled before it reached its own limits. */
@@ -65,6 +91,8 @@ export interface EngineStatus {
   message?: string;
   /** SHA-256 check of the bundled engine file against the manifest created at packaging time. */
   integrity?: 'verified' | 'mismatch' | 'unchecked';
+  /** UCI options the engine build advertises (from its `uci` reply). */
+  capabilities?: EngineCapabilities;
 }
 
 export interface EngineSettings {

@@ -13,6 +13,10 @@ import { PgnDialog } from './components/dialogs/PgnDialog';
 import { ShotDialog } from './components/dialogs/ShotDialog';
 import { CapturePanel } from './components/dialogs/CapturePanel';
 import { Icon } from './components/Icon';
+import { TrainPanel } from './components/TrainPanel';
+import { ReviewPanel } from './components/ReviewPanel';
+import { trainStore, reviewStore, useStore } from './lib/trainStore';
+import { mainline } from '../shared/chess/tree';
 import { isTerminal } from './lib/controller';
 import { newAnalysis } from './lib/actions';
 
@@ -49,7 +53,16 @@ function AnalysisView() {
   const o = s.settings!.overlay;
   const overlay = useMemo(() => computeOverlay(s), [s.settings, s.analysis, s.threat, s.selectedLine, s.nodeId, s.tree]); // eslint-disable-line react-hooks/exhaustive-deps
   const lines = currentLines(s);
-  const topScore = lines[0]?.score ?? null;
+  const tr = useStore(trainStore);
+  const rv = useStore(reviewStore);
+  const view = s.view;
+  // The bar shows the live analysis, or (in Review) the evaluation of the reviewed position; never in Train.
+  const reviewScore = useMemo(() => {
+    if (view !== 'review' || !rv.evals.length) return null;
+    const idx = s.nodeId === 0 ? 0 : mainline(s.tree).indexOf(s.nodeId) + 1;
+    return idx > 0 || s.nodeId === 0 ? rv.evals[idx]?.lines[0]?.score ?? null : null;
+  }, [view, rv.evals, s.nodeId, s.tree]);
+  const topScore = view === 'train' ? null : view === 'review' ? reviewScore : lines[0]?.score ?? null;
   const turn = (fen.split(' ')[1] === 'b' ? 'b' : 'w') as 'w' | 'b';
   const lastMove = node.uci ? { from: node.uci.slice(0, 2), to: node.uci.slice(2, 4) } : null;
   const topSide: 'w' | 'b' = s.orientation === 'white' ? 'b' : 'w';
@@ -65,7 +78,7 @@ function AnalysisView() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {terminal && <span className="chip !text-warn">{t('game_over')}: {t(terminal)}</span>}
+          {terminal && view === 'analysis' && <span className="chip !text-warn">{t('game_over')}: {t(terminal)}</span>}
           <button className="btn" onClick={() => void newAnalysis(d)} title={t('new_analysis_hint')} data-testid="reset"><Icon name="refresh" size={15} />{t('new_analysis')}</button>
           <button className="btn" onClick={() => d({ type: 'orientation', value: s.orientation === 'white' ? 'black' : 'white' })}><Icon name="flip" size={15} />{t('flip')}</button>
         </div>
@@ -78,7 +91,8 @@ function AnalysisView() {
             <div className="min-w-0 flex-1">
               <CapturedRow fen={fen} side={topSide} show={o.showCaptured} />
               <Board fen={fen} orientation={s.orientation} lastMove={lastMove} overlay={o} boardTheme={s.settings!.ui.boardTheme}
-                arrows={o.showArrows || o.showThreats ? overlay.arrows : []} squares={overlay.squares} interactive
+                arrows={view === 'analysis' && (o.showArrows || o.showThreats) ? overlay.arrows : []} squares={view === 'analysis' ? overlay.squares : []}
+                interactive={view !== 'train' || (tr.playing && !terminal)} movableColor={view === 'train' ? tr.side : undefined}
                 onMove={(from, to, promotion) => d({ type: 'playMove', from, to, promotion })} />
               <CapturedRow fen={fen} side={topSide === 'w' ? 'b' : 'w'} show={o.showCaptured} />
             </div>
@@ -86,7 +100,7 @@ function AnalysisView() {
         </div>
         <BottomPanel />
       </div>
-      <EnginePanel />
+      {view === 'train' ? <TrainPanel /> : view === 'review' ? <ReviewPanel /> : <EnginePanel />}
     </div>
   );
 }

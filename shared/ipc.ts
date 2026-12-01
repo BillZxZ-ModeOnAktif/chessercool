@@ -67,7 +67,12 @@ export const analysisRequestSchema = z.object({
   movetimeMs: z.number().int().min(50).max(3_600_000).optional(),
   multiPv: z.number().int().min(1).max(32),
   searchMoves: z.array(z.string().regex(/^[a-h][1-8][a-h][1-8][qrbn]?$/)).max(64).optional(),
-  purpose: z.enum(['main', 'threat']).optional(),
+  purpose: z.enum(['main', 'threat', 'train', 'review']).optional(),
+  tag: z.string().max(60).optional(),
+  strength: z.object({
+    elo: z.number().int().min(100).max(4000).optional(),
+    skill: z.number().int().min(0).max(20).optional(),
+  }).optional(),
 });
 
 export const historyAddSchema = z.object({

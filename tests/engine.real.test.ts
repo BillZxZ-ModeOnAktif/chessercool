@@ -6,6 +6,8 @@ import { processTransportFactory } from '../electron/engine/transport';
 import { START_FEN } from '../shared/chess/fen';
 import { applyUci } from '../shared/chess/position';
 import type { AnalysisResult } from '../shared/types';
+import { Chess } from 'chess.js';
+import { evalFromLines, reviewGame, summarize, type PositionEval } from '../shared/review';
 
 /**
  * Tests against the REAL bundled Stockfish 19 (WASM) over UCI.
@@ -90,4 +92,46 @@ d('real Stockfish 19 via UCI', () => {
     expect(elapsed).toBeLessThan(8000);
     m.dispose();
   }, 180_000);
+  it('advertises the strength options the presets rely on, and applies them without error', async () => {
+    const { candidates } = await resolveLaunchCandidates({ engineDir, nodeExecutable: process.execPath, preferLite: true });
+    const m = new EngineManager({ factory: processTransportFactory });
+    const st = await m.start(candidates[0]);
+    expect(st.capabilities?.limitStrength, 'UCI_LimitStrength').toBe(true);
+    expect(st.capabilities?.elo, 'UCI_Elo').not.toBeNull();
+    expect(st.capabilities?.skillLevel, 'Skill Level').not.toBeNull();
+    const weak = await run(m, { fen: START_FEN, movetimeMs: 150, multiPv: 1, strength: { elo: 1500, skill: 4 } });
+    expect(weak.strengthApplied?.mode).toBe('elo');
+    expect(weak.bestMove).toMatch(/^[a-h][1-8][a-h][1-8][qrbn]?$/);
+    const full = await run(m, { fen: START_FEN, depth: 6, multiPv: 1 });
+    expect(full.strengthApplied?.mode).toBe('full');
+    m.dispose();
+  }, 180_000);
+  it('reviews a real game: Fool\'s Mate is a blunder with an allowed mate, and the mating move is best', async () => {
+    const { candidates } = await resolveLaunchCandidates({ engineDir, nodeExecutable: process.execPath, preferLite: true });
+    const m = new EngineManager({ factory: processTransportFactory });
+    await m.start(candidates[0]);
+    const c = new Chess();
+    const moves = [] as Array<{ nodeId: number; san: string; uci: string; color: 'w' | 'b'; moveNumber: number; fenBefore: string; fenAfter: string }>;
+    for (const [i, u] of ['f2f3', 'e7e5', 'g2g4', 'd8h4'].entries()) {
+      const fenBefore = c.fen();
+      const mv = c.move({ from: u.slice(0, 2), to: u.slice(2, 4) });
+      moves.push({ nodeId: i + 1, san: mv.san, uci: u, color: mv.color, moveNumber: Math.floor(i / 2) + 1, fenBefore, fenAfter: c.fen() });
+    }
+    const fens = [moves[0].fenBefore, ...moves.map((x) => x.fenAfter)];
+    const evals: Array<PositionEval | null> = [];
+    for (const [i, fen] of fens.entries()) {
+      if (i === fens.length - 1) { evals.push(null); continue; } // checkmate: no evaluation
+      const r = await run(m, { fen, depth: 10, multiPv: 3 });
+      evals.push(evalFromLines(r.lines, r.depth));
+    }
+    m.dispose();
+    const review = reviewGame(moves, evals);
+    expect(review[2].san).toBe('g4');
+    expect(review[2].cls, JSON.stringify(review[2])).toBe('blunder');
+    expect(review[2].facts[0]).toMatchObject({ k: 'allowsMate', n: 1, reply: 'Qh4#' });
+    expect(review[3].san).toBe('Qh4#');
+    expect(review[3].cls).toBe('best');
+    expect(summarize(review, 'b').accuracy).toBeGreaterThan(90);
+    expect(summarize(review, 'w').accuracy).toBeLessThan(summarize(review, 'b').accuracy!);
+  }, 240_000);
 });

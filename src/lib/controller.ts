@@ -39,6 +39,7 @@ export function isTerminal(fen: string): 'checkmate' | 'stalemate' | 'draw' | nu
 export function useController(state: AppState, dispatch: (a: Action) => void): void {
   const ref = useRef(state);
   ref.current = state;
+  const lastView = useRef(state.view);
   const altRef = useRef<{ queue: Array<{ nodeId: number; fen: string; san: string }>; token: number }>({ queue: [], token: 0 });
 
   // ---- subscriptions
@@ -49,11 +50,12 @@ export function useController(state: AppState, dispatch: (a: Action) => void): v
       api.engine.onStatus((status) => dispatch({ type: 'engine', status })),
       api.engine.onUpdate((u) => {
         const s = ref.current;
-        if (u.request.purpose === 'threat' || u.request.fen !== currentFen(s)) return;
+        if (u.request.purpose === 'threat' || u.request.purpose === 'train' || u.request.purpose === 'review' || u.request.fen !== currentFen(s)) return;
         dispatch({ type: 'analysisUpdate', update: u });
       }),
       api.engine.onResult((r) => {
         const s = ref.current;
+        if (r.request.purpose === 'train' || r.request.purpose === 'review') return; // owned by the Train / Review screens
         if (r.request.purpose === 'threat') {
           const nf = nullMoveFen(currentFen(s));
           const top = r.lines[0];
@@ -86,6 +88,10 @@ export function useController(state: AppState, dispatch: (a: Action) => void): v
   useEffect(() => {
     const s = ref.current;
     if (!s.ready || !s.settings || !ready || !fen) return;
+    // Training and review drive the engine themselves; auto-analysis would cancel their searches.
+    const viewChanged = lastView.current !== s.view;
+    lastView.current = s.view;
+    if (s.view === 'train' || s.view === 'review') { if (viewChanged) api.engine.stop().catch(() => undefined); return; }
     if (s.alt.running) return;
     dispatch({ type: 'threat', threat: null });
     const key = searchKey(fen, s.settings);
@@ -111,7 +117,7 @@ export function useController(state: AppState, dispatch: (a: Action) => void): v
     dispatch({ type: 'analysisStart', fen });
     api.engine.analyze(buildRequest(fen, s.settings)).catch((err: Error) => dispatch({ type: 'analysisError', message: err.message }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fen, ready, e?.depth, e?.multiPv, e?.mode, e?.movetimeMs, e?.autoAnalyze, state.refreshNonce, state.paused, state.alt.running]);
+  }, [fen, ready, e?.depth, e?.multiPv, e?.mode, e?.movetimeMs, e?.autoAnalyze, state.refreshNonce, state.paused, state.alt.running, state.view]);
 
   // ---- alternatives comparison
   function handleAltResult(r: AnalysisResult): void {
