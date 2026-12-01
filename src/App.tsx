@@ -14,6 +14,7 @@ import { ShotDialog } from './components/dialogs/ShotDialog';
 import { CapturePanel } from './components/dialogs/CapturePanel';
 import { Icon } from './components/Icon';
 import { isTerminal } from './lib/controller';
+import { newAnalysis } from './lib/actions';
 
 export function App() {
   const s = useAppState();
@@ -65,6 +66,7 @@ function AnalysisView() {
         </div>
         <div className="flex items-center gap-2">
           {terminal && <span className="chip !text-warn">{t('game_over')}: {t(terminal)}</span>}
+          <button className="btn" onClick={() => void newAnalysis(d)} title={t('new_analysis_hint')} data-testid="reset"><Icon name="refresh" size={15} />{t('new_analysis')}</button>
           <button className="btn" onClick={() => d({ type: 'orientation', value: s.orientation === 'white' ? 'black' : 'white' })}><Icon name="flip" size={15} />{t('flip')}</button>
         </div>
       </header>

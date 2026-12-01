@@ -184,8 +184,15 @@ function registerIpc(): void {
   });
 
   handle('capture:listSources', null, async (): Promise<CaptureSource[]> => {
-    const srcs = await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: 240, height: 150 }, fetchWindowIcons: false });
-    return srcs.map((s) => ({ id: s.id, name: s.name, kind: s.id.startsWith('screen') ? 'screen' : 'window', thumbnail: s.thumbnail.toDataURL() }));
+    // Windows only: whole screens cannot be title-checked, so they are not offered at all. Our own window is hidden too.
+    const own = win?.getTitle();
+    const srcs = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 240, height: 150 }, fetchWindowIcons: false });
+    return srcs
+      .filter((s) => s.name.trim() !== '' && s.name !== own && s.name !== 'Chess Vision AI')
+      .map((s): CaptureSource => {
+        const g = checkCaptureSource(s.name, true);
+        return { id: s.id, name: s.name, kind: 'window', thumbnail: s.thumbnail.toDataURL(), hint: g.allowed ? null : g.reason };
+      });
   });
   handle('capture:grab', captureGrabSchema, async ({ sourceId, attested }) => {
     const d = screen.getPrimaryDisplay();

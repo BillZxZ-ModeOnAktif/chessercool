@@ -137,6 +137,8 @@ export interface CaptureSource {
   name: string;
   kind: 'window' | 'screen';
   thumbnail: string; // data URL (small)
+  /** null = this window may be captured; otherwise the reason it is refused (shown in the list). */
+  hint: string | null;
 }
 
 export interface AppInfo {

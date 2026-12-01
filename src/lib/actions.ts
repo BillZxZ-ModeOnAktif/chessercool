@@ -4,7 +4,8 @@ import { exportPgn, type ParsedGame } from '../../shared/chess/pgn';
 import { mainline } from '../../shared/chess/tree';
 import type { AppState, Action } from './store';
 import { api } from './api';
-import { pgnForState } from './controller';
+import { clearAnalysisCache, pgnForState } from './controller';
+import { START_FEN } from '../../shared/chess/fen';
 
 type D = (a: Action) => void;
 
@@ -36,4 +37,12 @@ export async function copyText(d: D, text: string, okMsg: string): Promise<void>
 export async function exportPgnFile(d: D, s: AppState): Promise<void> {
   const ok = await api.files.savePgn(pgnForState(s), `${(s.title || 'game').replace(/[^\w\- ]+/g, '').slice(0, 60) || 'game'}.pgn`);
   if (ok) toast(d, 'good', 'PGN saved');
+}
+
+/** Throw away the current game/analysis (tree, cached results, running search, live-capture tracking) and start from the initial position. */
+export async function newAnalysis(d: D): Promise<void> {
+  try { await api.engine.stop(); } catch { /* engine may not be running */ }
+  clearAnalysisCache();
+  d({ type: 'loadTree', tree: createTree(START_FEN), title: '' });
+  window.dispatchEvent(new Event('cva:reset'));
 }

@@ -10,6 +10,7 @@ import { currentFen, type Action, type AppState } from './store';
 
 /** Finished depth-limited searches, keyed by position + search settings: revisiting a position costs nothing. */
 const cache = new Map<string, AnalysisResult>();
+export function clearAnalysisCache(): void { cache.clear(); }
 
 export function searchKey(fen: string, s: AppState['settings']): string {
   const e = s!.engine;

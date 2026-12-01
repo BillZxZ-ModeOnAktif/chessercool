@@ -10,7 +10,9 @@
 
 **"Side to move could not be read".** Set it explicitly in the dialog; the app never guesses silently.
 
-**Live capture says the window looks like a game in progress / has no title.** By design ([FAIR-PLAY.md](FAIR-PLAY.md)). Use an analysis board or review page; the window title must reveal that.
+**Live capture lists no window, or greys one out.** Only *windows* are listed (never whole screens), and a window is selectable only if its title shows an analysis/review page; the reason a window is greyed out is shown under its name. Make the analysis tab the **active** tab (the window title is the active tab's title) and press *Refresh list*. See [FAIR-PLAY.md](FAIR-PLAY.md).
+
+**Start over after testing.** Use the **New / reset** button (top right of the analysis view, or *Reset session* in the capture panel): it clears the game, the cached analysis and the capture tracking.
 
 **Updates are unavailable.** Builds made without a configured GitHub owner, or dev builds, have updates disabled (Settings → Updates shows why). Only releases from the project's own GitHub repository are used.
 

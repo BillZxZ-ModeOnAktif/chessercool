@@ -5,7 +5,7 @@ import { interpretRecognition, type Interpretation } from '../../../shared/visio
 import type { Rect } from '../../../shared/vision/image';
 import type { RecognitionResult } from '../../../shared/vision/recognize';
 import { api } from '../../lib/api';
-import { loadFen, toast } from '../../lib/actions';
+import { loadFen, newAnalysis, toast } from '../../lib/actions';
 import { decodeImage } from '../../lib/imageDecode';
 import { useT } from '../../lib/i18n';
 import { setPendingImage } from '../../lib/pending';
@@ -47,7 +47,16 @@ export function CapturePanel() {
   const refreshList = useCallback(async () => {
     try { setSources(await api.capture.listSources()); } catch (e) { setStatus({ kind: 'bad', text: (e as Error).message }); }
   }, []);
-  useEffect(() => { void refreshList(); }, [refreshList]);
+  useEffect(() => {
+    void refreshList();
+    const h = setInterval(() => void refreshList(), 3000); // pick up a browser tab that is opened or retitled while this panel is open
+    return () => clearInterval(h);
+  }, [refreshList]);
+  useEffect(() => {
+    const onReset = () => { sync.current.reset(); lastRect.current = null; lastBytes.current = null; setAuto(false); setStatus({ kind: 'idle', text: '' }); };
+    window.addEventListener('cva:reset', onReset);
+    return () => window.removeEventListener('cva:reset', onReset);
+  }, []);
 
   const capture = useCallback(async () => {
     if (!sourceId || inFlight.current) return;
@@ -121,12 +130,14 @@ export function CapturePanel() {
         <div>
           <div className="mb-1 flex items-center justify-between text-xs uppercase tracking-wide text-faint"><span>{t('capture_windows')}</span><button className="hover:text-fg" onClick={refreshList}>{t('capture_refresh_list')}</button></div>
           <ul className="max-h-40 space-y-1 overflow-auto" data-testid="capture-sources">
-            {sources.length === 0 && <li className="text-xs text-faint">—</li>}
-            {sources.map((s) => (
+            {sources.length === 0 && <li className="text-xs text-faint">{t('capture_none')}</li>}
+            {[...sources].sort((a, b) => Number(a.hint !== null) - Number(b.hint !== null)).map((s) => (
               <li key={s.id}>
-                <button className={`flex w-full items-center gap-2 rounded-lg p-1.5 text-left ${sourceId === s.id ? 'bg-accent/15 ring-1 ring-accent/40' : 'hover:bg-raise'}`} onClick={() => { setSourceId(s.id); sync.current.reset(); lastRect.current = null; setStatus({ kind: 'idle', text: '' }); }}>
+                <button disabled={s.hint !== null} title={s.hint ?? s.name}
+                  className={`flex w-full items-center gap-2 rounded-lg p-1.5 text-left ${s.hint !== null ? 'cursor-not-allowed opacity-45' : sourceId === s.id ? 'bg-accent/15 ring-1 ring-accent/40' : 'hover:bg-raise'}`}
+                  onClick={() => { setSourceId(s.id); sync.current.reset(); lastRect.current = null; setStatus({ kind: 'idle', text: '' }); }}>
                   <img src={s.thumbnail} alt="" className="h-9 w-14 shrink-0 rounded object-cover ring-1 ring-line" />
-                  <span className="line-clamp-2 text-xs">{s.name}</span>
+                  <span className="min-w-0"><span className="line-clamp-2 block text-xs">{s.name}</span>{s.hint && <span className="line-clamp-2 block text-[10px] text-faint">{s.hint}</span>}</span>
                 </button>
               </li>
             ))}
@@ -138,6 +149,7 @@ export function CapturePanel() {
 
         <div className="flex flex-wrap items-center gap-2">
           <button className="btn btn-primary" disabled={!attested || !selected || busy} onClick={capture} data-testid="capture-now"><Icon name="camera" size={14} />{t('capture_now')}</button>
+          <button className="btn" onClick={() => void newAnalysis(d)} data-testid="capture-reset"><Icon name="refresh" size={14} />{t('capture_reset')}</button>
           <label className="flex items-center gap-2"><input type="checkbox" checked={auto} disabled={!attested || !selected} onChange={(e) => setAuto(e.target.checked)} />{t('capture_auto')}</label>
         </div>
 
