@@ -50,6 +50,21 @@ describe('board detection', () => {
     }
   });
 
+  it('finds the board wherever it sits in a dark-background page (regression: background + dark square looked like a board)', () => {
+    const cases: Array<[number, number, number, number, number]> = [];
+    for (const [x, y, sz] of [[120, 60, 640], [190, 60, 640], [300, 60, 640], [120, 70, 640], [120, 60, 720]] as const) cases.push([1280, 800, x, y, sz]);
+    for (const [x, y, sz] of [[400, 100, 800], [100, 150, 720]] as const) cases.push([1920, 1080, x, y, sz]);
+    for (const theme of ['green', 'brown', 'blue']) {
+      for (const [w, h, x, y, s] of cases) {
+        const det = detectBoard(renderBoard({ fen: MIDGAME, theme, width: w, height: h, boardX: x, boardY: y, boardSize: s, chrome: true }));
+        expect(det, `${theme} ${w}x${h} board ${x},${y},${s}`).not.toBeNull();
+        expect(Math.abs(det!.rect.x - x), `x ${theme} ${x},${y},${s}`).toBeLessThanOrEqual(4);
+        expect(Math.abs(det!.rect.y - y), `y ${theme} ${x},${y},${s}`).toBeLessThanOrEqual(4);
+        expect(Math.abs(det!.rect.size - s), `size ${theme} ${x},${y},${s}`).toBeLessThanOrEqual(5);
+      }
+    }
+  }, 120_000);
+
   it('returns null for an image without a board', () => {
     const img = { width: 300, height: 300, data: new Uint8ClampedArray(300 * 300 * 4).fill(120) };
     expect(detectBoard(img)).toBeNull();

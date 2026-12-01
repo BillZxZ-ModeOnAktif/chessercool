@@ -1,11 +1,10 @@
 import type { RGBAImage } from '../../shared/vision/image';
 
 /** Decode PNG/JPEG/WebP/BMP bytes into RGBA pixels using the browser's decoders. */
-export async function decodeImage(source: Uint8Array | Blob): Promise<RGBAImage> {
+export async function decodeImage(source: Uint8Array | Blob, maxSide = 4096): Promise<RGBAImage> {
   const blob = source instanceof Blob ? source : new Blob([source as BlobPart]);
   const bmp = await createImageBitmap(blob);
   try {
-    const maxSide = 4096;
     const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
     const w = Math.max(1, Math.round(bmp.width * scale)), h = Math.max(1, Math.round(bmp.height * scale));
     const canvas = document.createElement('canvas');

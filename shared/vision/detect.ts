@@ -106,6 +106,33 @@ function topColors(img: RGBAImage): RGB[] {
 }
 
 /**
+ * Does the window look like an 8x8 chequerboard of the colour pair (A,B)? Cells are classified by their dominant colour and
+ * the two colours must alternate. This rejects big windows that merely contain a page background plus some board squares
+ * (a dark page background and a dark square form a "balanced pair" on their own). Cells covered by pieces are unknown and skipped.
+ */
+function looksLikeChequerboard(iiA: Uint32Array, iiB: Uint32Array, w: number, x: number, y: number, s: number): boolean {
+  const cs = s / 8;
+  const side = Math.max(2, Math.floor(cs));
+  const area = side * side;
+  // Visit the cells from the middle outwards in a fixed order, fix the colour/parity assignment from the first classified
+  // cell, and give up as soon as the disagreeing cells exceed about 10% of the classified ones (most wrong windows fail within a few cells).
+  let known = 0, bad = 0, assign = -1;
+  for (let n = 0; n < 64; n++) {
+    const k = (n * 37) % 64; // 37 is coprime with 64: a scattered but complete visiting order
+    const r = k >> 3, c = k & 7;
+    const cx = x + Math.round(c * cs), cy = y + Math.round(r * cs);
+    const a = boxSum(iiA, w, cx, cy, side) / area, b = boxSum(iiB, w, cx, cy, side) / area;
+    const cls = a >= 0.45 && a > b ? 0 : b >= 0.45 && b > a ? 1 : -1;
+    if (cls < 0) continue;
+    const parity = (r + c) & 1;
+    if (assign < 0) assign = cls ^ parity;
+    known++;
+    if ((cls ^ parity) !== assign && ++bad > 1 + known * 0.1) return false;
+  }
+  return known >= 24 && bad / known <= 0.1;
+}
+
+/**
  * Find an axis-aligned 8x8 chessboard in a screenshot. Works for any flat or lightly-textured two-colour theme:
  * it looks for the largest roughly-square window dominated by two balanced colours, then snaps it to the grid.
  * Returns null when nothing board-like is found (the UI then offers manual calibration).
@@ -141,7 +168,7 @@ export function detectBoard(full: RGBAImage): BoardDetection | null {
       const minS = Math.max(40, Math.floor(Math.min(w, h) * 0.2));
       for (const thr of [0.7, 0.55]) {
         let found: { x: number; y: number; s: number; d: number } | null = null;
-        for (let s = Math.min(w, h); s >= minS && !found; s -= 3) {
+        for (let s = Math.min(w, h); s >= minS; s -= 3) {
           const area = s * s;
           let bestD = 0, bx = 0, by = 0;
           for (let y = 0; y + s <= h; y += 2) {
@@ -150,10 +177,12 @@ export function detectBoard(full: RGBAImage): BoardDetection | null {
               if (dens < thr || dens <= bestD) continue;
               const dA = boxSum(iiA, w, x, y, s) / area, dB = boxSum(iiB, w, x, y, s) / area;
               if (Math.min(dA, dB) < 0.22 || Math.max(dA, dB) / Math.max(1e-6, Math.min(dA, dB)) > 3) continue;
+              if (!looksLikeChequerboard(iiA, iiB, w, x, y, s)) continue;
               bestD = dens; bx = x; by = y;
             }
           }
-          if (bestD > 0) found = { x: bx, y: by, s, d: bestD };
+          // Keep the best-scoring size, not the first (largest) one: a window with margin around the board also passes the density test.
+          if (bestD > 0 && (!found || s * bestD > found.s * found.d)) found = { x: bx, y: by, s, d: bestD };
         }
         if (found) {
           const sc = found.s * found.d;

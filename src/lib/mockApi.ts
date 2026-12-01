@@ -8,7 +8,10 @@
  */
 import { defaultSettings } from '../../shared/settings';
 import type { CvaApi } from '../../shared/ipc';
-import type { AppSettings, EngineStatus, HistoryEntry } from '../../shared/types';
+import type { AppSettings, CaptureSource, EngineStatus, HistoryEntry } from '../../shared/types';
+
+interface MockCapture { sources?: CaptureSource[]; state?: 'ok' | 'gone' | 'minimized'; frameB64?: string; width?: number; height?: number }
+const mockCapture = (): MockCapture => (window as unknown as { __cvaMock?: MockCapture }).__cvaMock ?? {};
 
 export function installMockApi(): void {
   let settings: AppSettings = defaultSettings(8);
@@ -28,7 +31,18 @@ export function installMockApi(): void {
       onStatus: noop, onUpdate: noop, onResult: noop,
     },
     files: { openPgn: async () => null, savePgn: async () => false, openImage: async () => null },
-    capture: { listSources: async () => [], grab: async () => { throw new Error('UI-TEST ONLY'); } },
+    // Capture fixtures are injected by the UI test as window.__cvaMock (fake sources + a rendered screenshot). No real capture happens.
+    capture: {
+      listSources: async () => mockCapture().sources ?? [],
+      grab: async (req) => {
+        const m = mockCapture();
+        if (m.state === 'gone' || !(m.sources ?? []).some((x) => x.id === req.sourceId)) throw new Error("Error invoking remote method 'capture:grab': Error: [gone] The window no longer exists.");
+        if (m.state === 'minimized') throw new Error("Error invoking remote method 'capture:grab': Error: [minimized] The window is minimised.");
+        if (!m.frameB64) throw new Error('UI-TEST ONLY: no fixture frame');
+        const bin = atob(m.frameB64); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return { name: 'fixture', bytes, width: m.width ?? 1280, height: m.height ?? 800, capturedAt: Date.now() };
+      },
+    },
     history: {
       list: async () => history,
       add: async (e) => { const h = { ...e, id: history.length + 1, createdAt: new Date().toISOString() }; history = [h, ...history]; return h; },

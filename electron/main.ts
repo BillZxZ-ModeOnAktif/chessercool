@@ -6,9 +6,10 @@ import { basename, join } from 'node:path';
 import { z } from 'zod';
 import { checkCaptureSource } from '../shared/captureGuard';
 import { analysisRequestSchema, captureGrabSchema, historyAddSchema, isAllowedExternalUrl, savePgnSchema, templateSetSchema } from '../shared/ipc';
-import type { AppInfo, CaptureSource, EngineStatus, UpdateEvent } from '../shared/types';
+import type { AppInfo, CaptureFrame, CaptureSource, EngineStatus, UpdateEvent } from '../shared/types';
 import repoConfig from '../repo.config.json';
 import { APP_ORIGIN, APP_SCHEME, mimeFor, resolveAppFile } from './appProtocol';
+import { CaptureError, browserName, isBrowserTitle, mentionsChessCom, pageTitle, parseSourceId } from '../shared/capture';
 import { Database } from './db';
 import { bundledEngineDir, EngineService } from './engineService';
 import { createLogger } from './logger';
@@ -184,29 +185,49 @@ function registerIpc(): void {
   });
 
   handle('capture:listSources', null, async (): Promise<CaptureSource[]> => {
-    // Windows only: whole screens cannot be title-checked, so they are not offered at all. Our own window is hidden too.
     const own = win?.getTitle();
-    const srcs = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 240, height: 150 }, fetchWindowIcons: false });
+    let srcs: Electron.DesktopCapturerSource[];
+    try {
+      srcs = await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: 240, height: 150 }, fetchWindowIcons: false });
+    } catch (e) {
+      logger.warn('desktopCapturer.getSources failed', { message: (e as Error).message });
+      throw new CaptureError('permission', `The system refused to list windows (${(e as Error).message}).`);
+    }
     return srcs
-      .filter((s) => s.name.trim() !== '' && s.name !== own && s.name !== 'Chess Vision AI')
+      .filter((s) => parseSourceId(s.id) && (s.id.startsWith('screen:') || (s.name.trim() !== '' && s.name !== own && s.name !== 'Chess Vision AI')))
       .map((s): CaptureSource => {
+        const thumbnail = s.thumbnail.isEmpty() ? '' : s.thumbnail.toDataURL();
+        if (s.id.startsWith('screen:')) {
+          return { id: s.id, name: s.name, kind: 'screen', thumbnail, isBrowser: false, browser: null, page: s.name, warning: null, hint: 'A whole display cannot be checked as an analysis page. Select the browser window instead.' };
+        }
         const g = checkCaptureSource(s.name, true);
-        return { id: s.id, name: s.name, kind: 'window', thumbnail: s.thumbnail.toDataURL(), hint: g.allowed ? null : g.reason };
+        return {
+          id: s.id, name: s.name, kind: 'window', thumbnail, isBrowser: isBrowserTitle(s.name), browser: browserName(s.name), page: pageTitle(s.name),
+          hint: g.allowed ? null : g.reason,
+          warning: g.allowed && !mentionsChessCom(s.name) ? 'The page title does not mention Chess.com; recognition can still work if a standard board is shown.' : null,
+        };
       });
   });
-  handle('capture:grab', captureGrabSchema, async ({ sourceId, attested }) => {
-    const d = screen.getPrimaryDisplay();
-    const size = { width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor) };
-    const srcs = await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: size, fetchWindowIcons: false });
+
+  handle('capture:grab', captureGrabSchema, async ({ sourceId, attested }): Promise<CaptureFrame> => {
+    const parsed = parseSourceId(sourceId);
+    if (!parsed) throw new CaptureError('invalid', 'That is not a valid capture source.');
+    if (parsed.kind === 'screen') throw new CaptureError('screen', 'Whole-display capture is not supported. Select the browser window itself.');
+    // Thumbnails are scaled to fit this box; 1920 px wide is plenty for board recognition and keeps the transfer small.
+    let srcs: Electron.DesktopCapturerSource[];
+    try {
+      srcs = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 1920, height: 1200 }, fetchWindowIcons: false });
+    } catch (e) {
+      throw new CaptureError('permission', `The system refused screen access (${(e as Error).message}).`);
+    }
     const src = srcs.find((s) => s.id === sourceId);
-    if (!src) throw new Error('That window is no longer available.');
-    // Whole-screen capture cannot be title-checked, so it is only allowed for windows. See docs/FAIR-PLAY.md.
-    if (src.id.startsWith('screen')) throw new Error('Choose a specific browser window showing an analysis board; whole-screen capture is not supported.');
+    if (!src) throw new CaptureError('gone', 'That window is no longer available (closed, or the browser was restarted).');
     const g = checkCaptureSource(src.name, attested);
-    if (!g.allowed) throw new Error(g.reason);
+    if (!g.allowed) throw new CaptureError('guard', g.reason);
     const img = src.thumbnail;
-    if (img.isEmpty()) throw new Error('The window could not be captured (is it minimised?).');
-    return { name: src.name, bytes: new Uint8Array(img.toPNG()) };
+    const size = img.getSize();
+    if (img.isEmpty() || size.width < 2 || size.height < 2) throw new CaptureError('minimized', 'The window returned no picture. It is probably minimised.');
+    return { name: src.name, bytes: new Uint8Array(img.toPNG()), width: size.width, height: size.height, capturedAt: Date.now() };
   });
 
   handle('history:list', null, () => db.listHistory(50));

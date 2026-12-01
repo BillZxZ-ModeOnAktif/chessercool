@@ -137,8 +137,23 @@ export interface CaptureSource {
   name: string;
   kind: 'window' | 'screen';
   thumbnail: string; // data URL (small)
-  /** null = this window may be captured; otherwise the reason it is refused (shown in the list). */
+  /** True when the title looks like a web-browser window. Always false for displays. */
+  isBrowser: boolean;
+  browser: string | null;
+  /** Page title without the browser name (for display). */
+  page: string;
+  /** null = this source may be captured; otherwise the reason it is refused (shown in the list). */
   hint: string | null;
+  /** Non-blocking remark (for example: the page does not look like Chess.com). */
+  warning: string | null;
+}
+
+export interface CaptureFrame {
+  name: string;
+  bytes: Uint8Array;
+  width: number;
+  height: number;
+  capturedAt: number;
 }
 
 export interface AppInfo {

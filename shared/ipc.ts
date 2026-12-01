@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { AnalysisRequest, AnalysisResult, AnalysisUpdate, AppInfo, AppSettings, CaptureSource, EngineStatus, HistoryEntry, UpdateEvent } from './types';
+import type { AnalysisRequest, AnalysisResult, AnalysisUpdate, AppInfo, AppSettings, CaptureFrame, CaptureSource, EngineStatus, HistoryEntry, UpdateEvent } from './types';
 import type { SettingsPatch } from './settings';
 import type { SerializedTemplateSet } from './vision/classify';
 
@@ -34,7 +34,7 @@ export interface CvaApi {
   };
   capture: {
     listSources(): Promise<CaptureSource[]>;
-    grab(req: { sourceId: string; attested: boolean }): Promise<{ name: string; bytes: Uint8Array }>;
+    grab(req: { sourceId: string; attested: boolean }): Promise<CaptureFrame>;
   };
   history: {
     list(): Promise<HistoryEntry[]>;
@@ -91,7 +91,7 @@ export const templateSetSchema = z.object({
   blackLum: z.number().min(0).max(1).optional(),
 });
 
-export const captureGrabSchema = z.object({ sourceId: z.string().min(1).max(300), attested: z.boolean() });
+export const captureGrabSchema = z.object({ sourceId: z.string().regex(/^(window|screen):\d{1,20}:\d{1,10}$/, 'Invalid capture source id'), attested: z.boolean() });
 export const savePgnSchema = z.object({ text: z.string().max(20_000_000), suggestedName: z.string().max(120) });
 
 /** Only these origins may be opened in the user's browser. */
