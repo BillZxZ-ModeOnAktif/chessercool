@@ -40,6 +40,20 @@ jobs:
           if grep -R -e "UI-TEST ONLY" -e "__cvaBridge" -e "__cvaMock" dist; then echo "UI-test code leaked into the production bundle"; exit 1; fi
           if grep -q "127.0.0.1:8766" dist/index.html; then echo "UI-test CSP relaxation leaked into production"; exit 1; fi
 
+  # The update helper's file handling (rename of a file that is still in use, backup, replace, rollback) behaves differently on Windows,
+  # so its tests also run on a real Windows runner.
+  windows-update-tests:
+    name: Portable update tests on Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run tests/portable.test.ts
+
   package:
     name: Build the portable Windows .exe (artifact only, not published)
     runs-on: windows-latest

@@ -8,7 +8,7 @@ export type DialogKind = null | 'fen' | 'pgn' | 'shot' | 'capture';
 export type ViewKind = 'analysis' | 'settings' | 'train' | 'review';
 
 export interface UpdateInfo {
-  status: 'never' | 'checking' | 'uptodate' | 'available' | 'downloading' | 'downloaded' | 'error' | 'disabled';
+  status: 'never' | 'checking' | 'uptodate' | 'available' | 'downloading' | 'verifying' | 'downloaded' | 'applying' | 'error' | 'disabled';
   latest: string | null;
   percent: number;
   bytesPerSecond: number;
@@ -18,19 +18,36 @@ export interface UpdateInfo {
   reason: string | null;
   checkedAt: number | null;
   notes: string | null;
+  /** Portable updater details (null/none when the installer-based updater is in use). */
+  releaseDate: string | null;
+  size: number | null;
+  sha256: string | null;
+  verify: 'none' | 'verifying' | 'verified' | 'failed';
+  /** Why the update cannot be applied here (for example a write-protected folder). */
+  blocked: string | null;
 }
-export const initialUpdateInfo: UpdateInfo = { status: 'never', latest: null, percent: 0, bytesPerSecond: 0, transferred: 0, total: 0, error: null, reason: null, checkedAt: null, notes: null };
+export const initialUpdateInfo: UpdateInfo = {
+  status: 'never', latest: null, percent: 0, bytesPerSecond: 0, transferred: 0, total: 0, error: null, reason: null, checkedAt: null, notes: null,
+  releaseDate: null, size: null, sha256: null, verify: 'none', blocked: null,
+};
+
+const VERIFY_FAILURES = new Set(['checksum-mismatch', 'size-mismatch', 'invalid-file']);
 
 /** Fold an updater event into the long-lived update panel state. */
 export function reduceUpdateInfo(u: UpdateInfo, e: UpdateEvent, now = Date.now()): UpdateInfo {
   switch (e.type) {
     case 'checking': return { ...u, status: 'checking', error: null };
-    case 'available': return { ...u, status: 'available', latest: e.version, notes: e.releaseNotes ?? null, error: null, checkedAt: now, percent: 0 };
-    case 'not-available': return { ...u, status: 'uptodate', latest: e.currentVersion, notes: null, error: null, checkedAt: now };
-    case 'progress': return { ...u, status: 'downloading', percent: e.percent, bytesPerSecond: e.bytesPerSecond, transferred: e.transferred, total: e.total };
-    case 'downloaded': return { ...u, status: 'downloaded', latest: e.version, percent: 100, error: null };
+    case 'available': return {
+      ...u, status: 'available', latest: e.version, notes: e.releaseNotes ?? null, error: null, checkedAt: now, percent: 0, bytesPerSecond: 0, transferred: 0, total: 0,
+      releaseDate: e.releaseDate ?? null, size: e.size ?? null, sha256: e.sha256 ?? null, verify: 'none', blocked: e.blocked ?? null,
+    };
+    case 'not-available': return { ...u, status: 'uptodate', latest: e.currentVersion, notes: null, error: null, checkedAt: now, releaseDate: null, size: null, sha256: null, verify: 'none', blocked: null };
+    case 'progress': return { ...u, status: 'downloading', percent: e.percent, bytesPerSecond: e.bytesPerSecond, transferred: e.transferred, total: e.total, verify: 'none', error: null };
+    case 'verifying': return { ...u, status: 'verifying', verify: 'verifying', percent: 100 };
+    case 'downloaded': return { ...u, status: 'downloaded', latest: e.version, percent: 100, error: null, verify: 'verified', sha256: e.sha256 ?? u.sha256, size: e.size ?? u.size };
+    case 'applying': return { ...u, status: 'applying', error: null };
     case 'disabled': return { ...u, status: 'disabled', reason: e.reason };
-    case 'error': return { ...u, status: 'error', error: e.message, checkedAt: now };
+    case 'error': return { ...u, status: 'error', error: e.message, checkedAt: now, verify: e.code && VERIFY_FAILURES.has(e.code) ? 'failed' : u.verify === 'verifying' ? 'none' : u.verify };
   }
 }
 

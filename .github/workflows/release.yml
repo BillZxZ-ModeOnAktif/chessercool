@@ -97,11 +97,25 @@ jobs:
         with:
           name: release-notes
           path: .
-      - name: Create the release (fails if one already exists)
+      - name: Assemble release-metadata.json (fails if anything the updater needs is missing)
+        run: node scripts/publish-metadata.mjs "${GITHUB_REF_NAME}"
+      # The release is created as a DRAFT, its assets are checked, and only then it is published, so users never see an incomplete release.
+      - name: Create the draft release (fails if one already exists)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           FLAGS=""
           case "${GITHUB_REF_NAME}" in *-*) FLAGS="--prerelease";; esac
-          gh release create "${GITHUB_REF_NAME}" release/ChessVisionAI-*-portable.exe release/SHA256SUMS.txt \
-            --title "Chess Vision AI ${GITHUB_REF_NAME}" --notes-file release-notes.md --verify-tag ${FLAGS}
+          gh release create "${GITHUB_REF_NAME}" "release/ChessVisionAI-${GITHUB_REF_NAME#v}-portable.exe" release/SHA256SUMS.txt release/release-metadata.json \
+            --title "Chess Vision AI ${GITHUB_REF_NAME}" --notes-file release-notes.md --verify-tag --draft ${FLAGS}
+      - name: Verify the uploaded assets, then publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          ASSETS=$(gh release view "${GITHUB_REF_NAME}" --json assets --jq '.assets[] | select(.state=="uploaded") | .name')
+          echo "$ASSETS"
+          for f in "ChessVisionAI-${VERSION}-portable.exe" SHA256SUMS.txt release-metadata.json; do
+            echo "$ASSETS" | grep -Fxq "$f" || { echo "Asset $f is missing from the draft release; leaving it unpublished."; exit 1; }
+          done
+          gh release edit "${GITHUB_REF_NAME}" --draft=false

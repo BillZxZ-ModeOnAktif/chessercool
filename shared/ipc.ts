@@ -52,6 +52,8 @@ export interface CvaApi {
     check(): Promise<void>;
     download(): Promise<void>;
     install(): Promise<boolean>;
+    /** Portable build only: restart the application (through the update helper). */
+    restart(): Promise<boolean>;
     history(): Promise<UpdateHistoryEntry[]>;
     onEvent(cb: (e: UpdateEvent) => void): () => void;
   };

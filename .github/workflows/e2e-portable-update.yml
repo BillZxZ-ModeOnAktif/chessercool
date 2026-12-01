@@ -1,0 +1,117 @@
+name: E2E portable self-update (manual)
+
+# Manual end-to-end check of the update helper with REAL built portable executables on a Windows runner (no GitHub download involved):
+#   success  : old .exe is replaced by the new one, the new app starts and confirms, the backup is deleted
+#   rollback : the "new" app never confirms (version mismatch), the old .exe is restored
+# It does not test the GitHub download step (that needs a real published release). Run it from the Actions tab.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run gen:icon
+      - run: npm run licenses
+      - name: Build A (current version)
+        run: |
+          npm run dist
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\e2e" | Out-Null
+          $v = node -p "require('./package.json').version"
+          Copy-Item "release\ChessVisionAI-$v-portable.exe" "$env:RUNNER_TEMP\e2e\A.exe"
+          "A_VERSION=$v" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Build B (version + 0.0.1)
+        run: |
+          $parts = "$env:A_VERSION".Split('.'); $b = "$($parts[0]).$($parts[1]).$([int]$parts[2] + 1)"
+          npm version $b --no-git-tag-version
+          npm run dist
+          Copy-Item "release\ChessVisionAI-$b-portable.exe" "$env:RUNNER_TEMP\e2e\B.exe"
+          "B_VERSION=$b" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Scenario 1 - successful replacement
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $e2e = "$env:RUNNER_TEMP\e2e"; $ud = "$env:APPDATA\Chess Vision AI"; $upd = "$ud\updates"
+          Remove-Item -Recurse -Force $upd -ErrorAction SilentlyContinue
+          $target = "$e2e\s1\ChessVisionAI-$env:A_VERSION-portable.exe"
+          New-Item -ItemType Directory -Force "$e2e\s1", "$upd\$env:B_VERSION" | Out-Null
+          Copy-Item "$e2e\A.exe" $target
+          $src = "$upd\$env:B_VERSION\ChessVisionAI-$env:B_VERSION-portable.exe"
+          Copy-Item "$e2e\B.exe" $src
+          $hash = (Get-FileHash $src -Algorithm SHA256).Hash.ToLower(); $size = (Get-Item $src).Length
+          $dummy = Start-Process pwsh -ArgumentList '-NoProfile','-Command','Start-Sleep 5' -PassThru
+          $plan = @{ v = 1; mode = 'replace'; targetPath = $target; sourcePath = $src; backupPath = "$target.bak"; expectedSha256 = $hash; expectedSize = $size; appPid = $dummy.Id; fromVersion = $env:A_VERSION; toVersion = $env:B_VERSION; updatesDir = $upd } | ConvertTo-Json
+          Set-Content -Path "$upd\plan.json" -Value $plan -Encoding utf8
+          $env:CVA_UPDATE_PLAN = "$upd\plan.json"
+          Start-Process $src
+          Remove-Item Env:CVA_UPDATE_PLAN
+          $deadline = (Get-Date).AddMinutes(4); $done = $false
+          while ((Get-Date) -lt $deadline) {
+            if (Test-Path "$upd\helper.log") { $log = Get-Content "$upd\helper.log" -Raw; if ($log -match 'update complete|rolling back|ROLLBACK FAILED|helper error') { $done = $true; break } }
+            Start-Sleep 2
+          }
+          Get-Content "$upd\helper.log" -ErrorAction SilentlyContinue
+          if (-not $done) { throw 'helper did not finish' }
+          if ($log -notmatch 'update complete') { throw 'update did not complete' }
+          $now = (Get-FileHash $target -Algorithm SHA256).Hash.ToLower()
+          if ($now -ne $hash) { throw 'the original exe was not replaced by the new exe' }
+          if (Test-Path "$target.bak") { throw 'the backup should have been deleted after a confirmed start' }
+          'SCENARIO 1 OK'
+      - name: Scenario 2 - rollback when the new app does not confirm
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Get-Process | Where-Object { $_.ProcessName -match 'ChessVisionAI|Chess Vision AI' } | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep 3
+          $e2e = "$env:RUNNER_TEMP\e2e"; $ud = "$env:APPDATA\Chess Vision AI"; $upd = "$ud\updates"
+          Remove-Item -Recurse -Force $upd -ErrorAction SilentlyContinue
+          $fake = '9.9.9'  # B reports its real version, so it will not match toVersion and therefore never confirms
+          $target = "$e2e\s2\ChessVisionAI-$env:A_VERSION-portable.exe"
+          New-Item -ItemType Directory -Force "$e2e\s2", "$upd\$fake" | Out-Null
+          Copy-Item "$e2e\A.exe" $target
+          $oldHash = (Get-FileHash $target -Algorithm SHA256).Hash.ToLower()
+          $src = "$upd\$fake\ChessVisionAI-$fake-portable.exe"
+          Copy-Item "$e2e\B.exe" $src
+          $hash = (Get-FileHash $src -Algorithm SHA256).Hash.ToLower(); $size = (Get-Item $src).Length
+          $dummy = Start-Process pwsh -ArgumentList '-NoProfile','-Command','Start-Sleep 5' -PassThru
+          $plan = @{ v = 1; mode = 'replace'; targetPath = $target; sourcePath = $src; backupPath = "$target.bak"; expectedSha256 = $hash; expectedSize = $size; appPid = $dummy.Id; fromVersion = $env:A_VERSION; toVersion = $fake; updatesDir = $upd } | ConvertTo-Json
+          Set-Content -Path "$upd\plan.json" -Value $plan -Encoding utf8
+          $env:CVA_UPDATE_PLAN = "$upd\plan.json"
+          Start-Process $src
+          Remove-Item Env:CVA_UPDATE_PLAN
+          $deadline = (Get-Date).AddMinutes(5); $done = $false
+          while ((Get-Date) -lt $deadline) {
+            if (Test-Path "$upd\helper.log") { $log = Get-Content "$upd\helper.log" -Raw; if ($log -match 'previous version restored|ROLLBACK FAILED|helper error|update complete') { $done = $true; break } }
+            Start-Sleep 2
+          }
+          Get-Content "$upd\helper.log" -ErrorAction SilentlyContinue
+          if (-not $done) { throw 'helper did not finish' }
+          if ($log -notmatch 'previous version restored') { throw 'rollback did not happen' }
+          Start-Sleep 3
+          $now = (Get-FileHash $target -Algorithm SHA256).Hash.ToLower()
+          if ($now -ne $oldHash) { throw 'the old exe was not restored' }
+          if (Test-Path "$target.bak") { throw 'backup should be gone after the restore' }
+          'SCENARIO 2 OK'
+      - name: Collect logs
+        if: always()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\e2e-logs" | Out-Null
+          Copy-Item "$env:APPDATA\Chess Vision AI\updates\helper.log" "$env:RUNNER_TEMP\e2e-logs" -ErrorAction SilentlyContinue
+          Copy-Item "$env:APPDATA\Chess Vision AI\logs" "$env:RUNNER_TEMP\e2e-logs\app-logs" -Recurse -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-logs
+          path: ${{ runner.temp }}\e2e-logs
+          if-no-files-found: ignore

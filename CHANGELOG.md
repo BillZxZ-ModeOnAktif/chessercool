@@ -18,7 +18,7 @@ First version. See [docs/STATUS.md](docs/STATUS.md) for what has and has not bee
 - Game review: per-move rating, accuracy (Lichess formulas), fact-based explanations (en/id), practice positions; tactical chips in the engine panel.
 - Settings → Application: current/latest version, status, Check / Download / Install, progress, retry, update history with failed-install detection.
 - SQLite history, settings, English/Indonesian UI, dark/midnight/light themes.
-- GitHub Releases updater (no downgrades, no silent install), portable single-file `ChessVisionAI-<version>-portable.exe` (no installer; the in-app updater is disabled in the portable build and points to Releases), CI and release workflows (semver tag check, no overwrite of an existing release, lint, typecheck, all tests, real-engine tests, release notes from this file).
+- GitHub Releases updater (no downgrades, no silent install), portable single-file `ChessVisionAI-<version>-portable.exe` (no installer) with a **portable self-updater**: GitHub Releases check, verified download (SHA-256, size), helper that replaces the original `.exe` with backup, confirmed-start check and automatic rollback; manual Windows E2E workflow; releases are published as draft → verified → public, CI and release workflows (semver tag check, no overwrite of an existing release, lint, typecheck, all tests, real-engine tests, release notes from this file).
 - ESLint, dependency validation, SECURITY.md.
 
 ### Fixed

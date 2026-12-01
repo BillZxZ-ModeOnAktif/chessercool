@@ -26,7 +26,7 @@ A Windows desktop chess **analysis** app: genuine **Stockfish 19** over UCI, a p
 
 ## Download and install
 
-Download `ChessVisionAI-x.x.x-portable.exe` from the repository's **Releases** page and double-click it: no installer, nothing is registered with Windows. It is a portable file, so it does not update itself: to update, download the newer `.exe` and replace the old one (your settings are kept). The file is **not code-signed**, so Windows SmartScreen may warn you ([docs/CODE-SIGNING.md](docs/CODE-SIGNING.md)). Details: [docs/INSTALL.md](docs/INSTALL.md). Usage: [docs/USER-MANUAL.md](docs/USER-MANUAL.md). Problems: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+Download `ChessVisionAI-x.x.x-portable.exe` from the repository's **Releases** page and double-click it: no installer, nothing is registered with Windows. It updates itself: **Settings → Check for updates → Update now** replaces the `.exe` (keep it in a folder you can write to) and restarts; settings and history are kept ([docs/UPDATES.md](docs/UPDATES.md)). The file is **not code-signed**, so Windows SmartScreen may warn you ([docs/CODE-SIGNING.md](docs/CODE-SIGNING.md)). Details: [docs/INSTALL.md](docs/INSTALL.md). Usage: [docs/USER-MANUAL.md](docs/USER-MANUAL.md). Problems: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 ## Build from source
 
@@ -68,6 +68,6 @@ There is no Chrome extension or native messaging host in this project; see [docs
 ## Known limitations (please read)
 
 - Screenshot recognition was measured on **synthetic** boards, not on real Chess.com screenshots; see [docs/VISION.md](docs/VISION.md). For a piece set it has not seen, review the position and press **Learn from this board** once.
-- The .exe is unsigned and has not been built or run on Windows yet; the portable build has no self-update ([docs/STATUS.md](docs/STATUS.md)).
+- The .exe is unsigned and has not been built or run on Windows yet; the portable self-update is tested with fakes and real files but has not been run end to end on Windows ([docs/STATUS.md](docs/STATUS.md)).
 - Windows 10/11 x64 only.
 - Live capture has been exercised end to end only against a stand-in window source in a browser (real board detection, recognition and reconnect logic), not against a live Chess.com page on Windows ([docs/STATUS.md](docs/STATUS.md)).

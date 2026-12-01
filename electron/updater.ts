@@ -48,8 +48,6 @@ export interface UpdaterDeps {
   updater: UpdaterLike;
   currentVersion: string;
   isPackaged: boolean;
-  /** Portable single-file build: electron-updater cannot replace it, so updating is manual. */
-  portable?: boolean;
   repo: RepoConfig;
   getSettings: () => AppSettings['updates'];
   emit: (e: UpdateEvent) => void;
@@ -75,9 +73,7 @@ export class UpdaterService {
     this.log = (d.logger ?? nullLogger).child('updater');
     this.disabledReason = !d.isPackaged
       ? 'Updates are only available in the packaged application.'
-      : d.portable
-        ? `Portable build: it cannot update itself. Download the newer ChessVisionAI-<version>-portable.exe from https://github.com/${d.repo.owner}/${d.repo.repo}/releases and replace this file. Your settings and history are kept.`
-        : validateRepo(d.repo);
+      : validateRepo(d.repo);
     if (this.disabledReason) return;
     const u = d.updater;
     u.setFeedURL({ provider: 'github', owner: d.repo.owner, repo: d.repo.repo });

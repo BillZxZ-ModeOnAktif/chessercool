@@ -9,7 +9,7 @@ Legend: ✅ run and passing · 🟡 partly verified · ❌ not verified here · 
 | Area | Status | Evidence / what is missing |
 |---|---|---|
 | Lint, typecheck (renderer, main, shared) | ✅ | `npm run lint` (0 warnings) and `npm run typecheck` clean |
-| Unit/integration tests | ✅ | `npx vitest run`: 159 passed, 8 skipped (the opt-in real-engine file) |
+| Unit/integration tests | ✅ | `npx vitest run`: 203 passed, 8 skipped (the opt-in real-engine file) |
 | **Genuine Stockfish 19 over UCI** | ✅ | `npm run test:real-engine` (`CVA_REAL_ENGINE=1`): 8 passed — manifest check, handshake, analysis with MultiPV, mate score, cancel, fixed time, **strength options advertised and applied**, **game review of a Fool's Mate**. Ran on the Lite WASM build in the sandbox (Linux, Node). Not yet run on Windows or with the full-size build |
 | UCI parsing, MultiPV bookkeeping, mate/cp scores | ✅ | `tests/uci.test.ts` |
 | EngineManager (handshake, queueing, cancel, stale-info discard, crash restart, watchdog) | 🟡 | `tests/engineManager.test.ts` against a **scripted UCI peer** (test helper only; never used by the app) plus the real-engine tests above |
@@ -18,10 +18,14 @@ Legend: ✅ run and passing · 🟡 partly verified · ❌ not verified here · 
 | Train vs engine, Game review screens | 🟡 | driven in headless Chrome against the **real engine through a dev-only bridge** (`scripts/uiBridge.ts`): play a game, engine replies with the applied strength shown, take back, resign, Maximum, Black side, review of a Fool's Mate (accuracy, blunder + "allows mate in 1", practice drill graded). Not covered: long games, Electron |
 | FEN validation, PGN parse/export, move tree, position sync | ✅ | `tests/chess.test.ts` |
 | Settings corruption fallback, DB migrations, logging | ✅ | `tests/app.test.ts` |
-| Updater policy (not used by the portable build: it is disabled there, tested with a fake; no downgrade, pre-release opt-in, no silent install, retry after failed download, install attempt recorded) | 🟡 | tested with a **fake electron-updater**. Not against a real GitHub release |
+| electron-updater policy (installer-style updater; NOT used by the portable build, kept for unpackaged builds) | 🟡 | tested with a fake electron-updater |
 | Update history / failed-install detection | ✅ (logic) | `tests/updateHistory.test.ts`; the Electron wiring that writes `update-history.json` is typechecked only |
-| Settings → Application panel | 🟡 | driven in headless Chrome with a scripted updater: check on open, available, failed download → retry, downloaded → install enabled, history |
-| Auto-update end to end | — | not applicable to the portable build; updating is a manual replace |
+| Settings → Application panel (incl. portable: date, changelog, size/speed, SHA-256 status, Update now/Restart, write-protected, bad checksum) | 🟡 | driven in headless Chrome with a scripted updater |
+| **Portable self-update: release metadata, semver, asset/URL validation, SHA256SUMS parsing** | ✅ | `tests/portable.test.ts` (rate limit, 404, bad JSON, drafts, pre-releases, foreign URLs, missing assets/checksum) |
+| **Portable self-update: original-exe detection** (`PORTABLE_EXECUTABLE_FILE`, not `process.execPath`; temp dir, write-protected folder) | ✅ (logic) | tests with Windows-style paths. The real launcher variables are **not yet observed on Windows** |
+| **Portable self-update: verified download** (progress, speed, SHA-256, size, MZ header, interrupted, redirect/host allow-list) | ✅ | tests with fake `fetch` streams. Not against real GitHub |
+| **Update helper: wait for exit, backup, replace, verify, relaunch, confirm, rollback, user data untouched** | ✅ (POSIX) / 🟡 (Windows) | `tests/portable.test.ts` with real files and real child processes (incl. rename-retry for a locked file, copy failure, no-confirmation → rollback); also run once as compiled production code with real spawn. Windows behaviour is covered by CI job `windows-update-tests` (**not yet run**) |
+| **Portable self-update end to end on Windows** (real .exe A → B) | ❌ | manual workflow `e2e-portable-update.yml` written, **never run**; and a real release-based update has not been done. **Do not treat the self-update as proven until this has passed** |
 | Fair-play capture guard | ✅ | unit tests (`tests/capture.test.ts`, `tests/app.test.ts`) |
 | Capture helpers (source ids, errors, titles, frame checks) | ✅ | `tests/capture.test.ts` |
 | Live Capture panel | 🟡 | headless Chrome with **stand-in window sources and a rendered screenshot**: list, refusal reasons, Test capture checklist, preview with board frame, start, recognition → board, browser restart → reconnect, minimised → waits, window gone → clear error. The real recogniser and detector ran on the picture. **Not tested: Electron's `desktopCapturer`, a real Chrome window, or a real Chess.com page on Windows** |

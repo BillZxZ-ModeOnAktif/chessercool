@@ -204,19 +204,6 @@ describe('UpdaterService (1.0.0 → 1.0.1 scenario, with a fake electron-updater
     expect(u.installed).toBe(1);
   });
 
-  it('portable build: updater is disabled, never touches electron-updater, and points at the Releases page', async () => {
-    const u = new FakeUpdater(); const events: UpdateEvent[] = [];
-    const svc = new UpdaterService({
-      updater: u, currentVersion: '1.0.0', isPackaged: true, portable: true, repo: { owner: 'someone', repo: 'chessercool' },
-      getSettings: () => ({ checkOnStartup: true, autoDownload: true, allowPrerelease: false }), emit: (e) => events.push(e),
-    });
-    await svc.check();
-    expect(svc.disabled).toContain('github.com/someone/chessercool/releases');
-    expect(events).toEqual([{ type: 'disabled', reason: svc.disabled }]);
-    expect(svc.install()).toBe(false);
-    expect(u.installed).toBe(0);
-  });
-
   it('records the install attempt before the installer is launched, and keeps going if recording fails', async () => {
     const u = new FakeUpdater(); const calls: string[] = [];
     const svc = new UpdaterService({

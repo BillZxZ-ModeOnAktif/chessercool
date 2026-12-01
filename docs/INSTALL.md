@@ -18,7 +18,7 @@ The first start (and every start) unpacks the app into a temporary folder, so it
 | The program | the single `.exe` you downloaded |
 | Your data (settings, history, learned piece templates, logs) | `%APPDATA%\Chess Vision AI` |
 
-Your data is separate from the `.exe`. Replacing the file with a newer one keeps it; deleting the `.exe` does **not** delete it (delete the folder yourself for a full clean-up).
+Your data is separate from the `.exe`. Replacing the file with a newer one (by hand or by the in-app update) keeps it; deleting the `.exe` does **not** delete it (delete the folder yourself for a full clean-up).
 
 ## Updates
-A portable file cannot replace itself. Settings → Application tells you that, and a newer version is obtained by downloading the new `.exe` from Releases and replacing the old one. See [UPDATES.md](UPDATES.md).
+The app updates its own `.exe`: Settings → Application → Check for updates → Update now. Keep the file in a folder you can write to (Documents, Desktop), not in `C:\Program Files`. Details: [UPDATES.md](UPDATES.md).

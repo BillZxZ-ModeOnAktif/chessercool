@@ -11,7 +11,7 @@ You will get an acknowledgement as soon as a maintainer reads it; there is no gu
 ## What the app does and does not do
 - It runs Stockfish and a pure-TypeScript board recogniser **locally**. No analysis, screenshot or position is sent anywhere.
 - The only network destination is **this repository's GitHub Releases**, used by the updater. The feed is fixed in code and cannot be changed from the UI.
-  The portable build does not self-update; the installer-based updater path (SHA-512 from `latest.yml`, prompts before download and restart) is disabled for it.
+  The portable self-updater downloads only from this repository's GitHub Releases over HTTPS (redirect hops included), validates the release metadata, checks the SHA-256 from `SHA256SUMS.txt` and the file size before anything is used, and starts a helper that only replaces the original `.exe` (with backup and automatic rollback). The checksum comes from the same release, so it detects corruption, not a compromised release; code signing is not configured.
 - The renderer is sandboxed (`contextIsolation` on, `nodeIntegration` off, strict Content-Security-Policy, private `app://` scheme). Every value crossing the
   preload bridge is validated with a zod schema in the main process.
 - Live capture takes screenshots of a **window the user selects**; it refuses whole displays, requires a confirmation, and checks the window title (see [docs/FAIR-PLAY.md](docs/FAIR-PLAY.md)).

@@ -1,5 +1,6 @@
 import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Menu, nativeImage, protocol, session, shell, type IpcMainInvokeEvent, type OpenDialogOptions } from 'electron';
 import { autoUpdater } from 'electron-updater';
+import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { cpus } from 'node:os';
 import { basename, join } from 'node:path';
@@ -15,7 +16,11 @@ import { bundledEngineDir, EngineService } from './engineService';
 import { createLogger } from './logger';
 import { SettingsStore, TemplateStore, readJson, writeJsonAtomic } from './store';
 import { UpdaterService, validateRepo, type UpdaterLike } from './updater';
-import { addEntry, parseUpdateHistory, reconcile, type UpdateHistoryEntry } from '../shared/updateHistory';
+import { PortableUpdater, type UpdateController } from './portable/PortableUpdater';
+import { MARKER_FILE, PLAN_FILE, RESULT_FILE, planSchema, resultSchema } from './portable/helper';
+import { locatePortable, type PortableLocation } from './portable/locate';
+import { spawnHelper } from './portable/spawnHelper';
+import { addEntry, applyHelperFailure, parseUpdateHistory, reconcile, type UpdateHistoryEntry } from '../shared/updateHistory';
 
 // ------------------------------------------------------------------ bootstrap
 
@@ -36,8 +41,51 @@ let settings: SettingsStore;
 let db: Database;
 let templates: TemplateStore;
 let engine: EngineService;
-let updater: UpdaterService;
+let updater: UpdateController;
+/** Set when started from the single-file portable .exe: where that original file is (or why it cannot be found reliably). */
+const portableLocation: PortableLocation | null = process.env.PORTABLE_EXECUTABLE_FILE ? locatePortable(process.env) : null;
+const updatesDir = join(userData, 'updates');
 let updateHistory: UpdateHistoryEntry[] = [];
+let helperFailureMessage: string | null = null;
+
+/**
+ * Portable self-update, new-version side: once the window has loaded, tell the waiting helper that this version started
+ * (the helper then deletes the backup of the old .exe). Without this marker the helper rolls back to the old version.
+ */
+function confirmUpdateLaunch(): void {
+  try {
+    const parsed = planSchema.safeParse(readJson(join(updatesDir, PLAN_FILE)));
+    if (!parsed.success || parsed.data.mode !== 'replace' || parsed.data.toVersion !== app.getVersion()) return;
+    writeJsonAtomic(join(updatesDir, MARKER_FILE), { version: app.getVersion(), pid: process.pid, at: new Date().toISOString() });
+    logger.info('update launch confirmed', { version: app.getVersion() });
+  } catch (e) { logger.warn('could not confirm update launch', { message: (e as Error).message }); }
+}
+
+/** Old-version side after a failed/rolled-back update: read the helper's result, record it, remove leftovers. */
+function consumeHelperResult(): string | null {
+  const resultFile = join(updatesDir, RESULT_FILE);
+  const parsed = resultSchema.safeParse(readJson(resultFile));
+  let msg: string | null = null;
+  if (parsed.success) {
+    const r = parsed.data;
+    if (!r.ok && r.mode === 'replace') {
+      updateHistory = applyHelperFailure(updateHistory, { from: r.fromVersion, version: r.toVersion, at: r.at, note: r.error ?? 'The update did not complete.' });
+      msg = `The update to version ${r.toVersion} did not complete. ${r.error ?? ''} Your settings and history were not touched.`.trim();
+    }
+    try { rmSync(resultFile, { force: true }); } catch { /* ignore */ }
+  }
+  // Leftovers of finished updates (downloads, helper copy). Not while a helper may still be running (plan.json present).
+  if (!existsSync(join(updatesDir, PLAN_FILE))) {
+    try { for (const n of readdirSync(updatesDir)) if (n !== 'helper.log') rmSync(join(updatesDir, n), { recursive: true, force: true }); } catch { /* none, or still locked */ }
+  }
+  return msg;
+}
+
+async function reportHelperFailure(): Promise<void> {
+  if (!helperFailureMessage || !win) return;
+  const message = helperFailureMessage; helperFailureMessage = null;
+  await dialog.showMessageBox(win, { type: 'warning', title: 'Update did not complete', message, buttons: ['OK'] });
+}
 let updateOffered = '';
 let updateDownloading = false;
 let updateHistoryFile = '';
@@ -96,6 +144,7 @@ function createWindow(): void {
       win.webContents.reload(); // recover from a renderer crash without losing the main process (and the engine)
     }
   });
+  win.webContents.once('did-finish-load', () => { confirmUpdateLaunch(); void reportHelperFailure(); });
   void win.loadURL(appUrl);
 }
 
@@ -124,7 +173,8 @@ function handle<A extends z.ZodType | null, R>(channel: string, schema: A, fn: (
 function appInfo(): AppInfo {
   return {
     name: app.getName(), version: app.getVersion(), repositoryUrl: repoUrl, platform: `${process.platform} ${process.arch}`,
-    userDataDir: userData, packaged: app.isPackaged, updaterConfigured: !validateRepo(repoConfig) && app.isPackaged && !process.env.PORTABLE_EXECUTABLE_FILE,
+    userDataDir: userData, packaged: app.isPackaged, updaterConfigured: !validateRepo(repoConfig) && app.isPackaged,
+    portable: portableLocation !== null, portablePath: portableLocation?.ok ? portableLocation.exePath : null,
   };
 }
 
@@ -251,6 +301,7 @@ function registerIpc(): void {
   handle('updater:check', null, () => updater.check());
   handle('updater:download', null, () => updater.download());
   handle('updater:install', null, () => updater.install());
+  handle('updater:restart', null, async () => (updater.restart ? updater.restart() : false));
   handle('updater:history', null, () => updateHistory);
 }
 
@@ -276,24 +327,37 @@ async function boot(): Promise<void> {
 
   updateHistoryFile = join(userData, 'update-history.json');
   updateHistory = reconcile(parseUpdateHistory(readJson(updateHistoryFile)), app.getVersion());
+  helperFailureMessage = consumeHelperResult();
   try { writeJsonAtomic(updateHistoryFile, updateHistory); } catch { /* read-only profile: history stays in memory */ }
-  updater = new UpdaterService({
-    updater: autoUpdater as unknown as UpdaterLike,
-    currentVersion: app.getVersion(),
-    isPackaged: app.isPackaged,
-    portable: !!process.env.PORTABLE_EXECUTABLE_FILE,
-    repo: repoConfig,
-    getSettings: () => settings.get().updates,
-    emit: (e: UpdateEvent) => {
-      if (e.type === 'downloaded') recordUpdate({ version: e.version, outcome: 'downloaded' });
-      if (e.type === 'error' && updateDownloading) recordUpdate({ version: updateOffered, outcome: 'interrupted', note: e.message });
-      if (e.type === 'available') updateOffered = e.version;
-      updateDownloading = e.type === 'progress';
-      send('updater:event', e);
-    },
-    onInstall: (version) => recordUpdate({ version, outcome: 'installing' }),
-    logger,
-  });
+  const emitUpdate = (e: UpdateEvent) => {
+    if (e.type === 'downloaded') recordUpdate({ version: e.version, outcome: 'downloaded' });
+    if (e.type === 'error' && updateDownloading) recordUpdate({ version: updateOffered, outcome: 'interrupted', note: e.message });
+    if (e.type === 'available') updateOffered = e.version;
+    updateDownloading = e.type === 'progress' || e.type === 'verifying';
+    send('updater:event', e);
+  };
+  if (portableLocation) {
+    // Single-file portable build: electron-updater cannot replace it, so the dedicated portable updater is used.
+    updater = new PortableUpdater({
+      currentVersion: app.getVersion(), repo: repoConfig, isPackaged: app.isPackaged, location: portableLocation,
+      updatesDir, appPid: process.pid, getSettings: () => settings.get().updates, emit: emitUpdate,
+      fetch: (input, init) => fetch(input, init),
+      startHelper: spawnHelper, quit: () => app.quit(),
+      onInstall: (version) => recordUpdate({ version, outcome: 'installing' }),
+      logger,
+    });
+  } else {
+    updater = new UpdaterService({
+      updater: autoUpdater as unknown as UpdaterLike,
+      currentVersion: app.getVersion(),
+      isPackaged: app.isPackaged,
+      repo: repoConfig,
+      getSettings: () => settings.get().updates,
+      emit: emitUpdate,
+      onInstall: (version) => recordUpdate({ version, outcome: 'installing' }),
+      logger,
+    });
+  }
 
   registerIpc();
   createWindow();

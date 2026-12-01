@@ -1,27 +1,41 @@
-# Updates
+# Updates (portable self-update)
 
-> **Portable build (current release format).** The app ships as a single `ChessVisionAI-x.x.x-portable.exe`, and `electron-updater` cannot replace a portable file. In this build the in-app updater is therefore **disabled**: Settings → Application says so and shows the Releases URL. To update, download the newer `.exe` and replace the old one; settings and history in `%APPDATA%\Chess Vision AI` are kept. The in-app check/download/install flow below applies only if the project later ships an installer build again (the code and its tests are still in place).
+Chess Vision AI is distributed as **one portable file**, `ChessVisionAI-x.x.x-portable.exe`. There is no installer. The app updates **its own original `.exe`** from GitHub Releases:
+
+**Open the .exe → Settings → Application → Check for updates → Update now → the app restarts by itself.**
+
+## What you see (Settings → Application)
+Installed version · latest GitHub version · release date · changelog (reviewable before updating) · download progress, speed and size · SHA-256 verification status · installation status · buttons **Check for updates**, **Download update**, **Update now**, **Restart application**.
+No newer release → "You are using the latest version." Newer release → "A new version is available."
 
 ## How it works
-- The app uses `electron-updater` with the **GitHub provider fixed in code** (owner/repo from `repo.config.json`). There is no user-editable feed URL and no other host.
-- It reads `latest.yml` from the repository's latest GitHub Release, compares versions as strict semver and only ever offers a **newer** version. Downgrades are disabled. Pre-releases are only offered if you opt in.
-- It **asks before downloading** (unless you enable *Download updates automatically*) and **asks before restarting**; nothing is installed silently or on quit.
-- The installer's SHA-512 listed in `latest.yml` is verified by electron-updater before installation.
-- User data lives in `%APPDATA%\Chess Vision AI`, outside the install folder, and is not touched. Database changes between versions are append-only migrations.
-- Updates are disabled in development builds and while the repository owner is still the placeholder `OWNER`.
+1. **Check** – `GET https://api.github.com/repos/<owner>/chessercool/releases/latest` (or the release list when pre-releases are enabled). The answer is validated: not a draft, not a pre-release (unless you opt in), a valid semantic version (compared as semver, never as a string; downgrades are never offered), and exactly the assets `ChessVisionAI-<version>-portable.exe` and `SHA256SUMS.txt` whose download URLs belong to this repository. GitHub rate limits, network errors, missing assets, a missing checksum and malformed metadata each produce a specific message.
+2. **Download** – HTTPS only, only GitHub hosts (also for every redirect hop), into `%APPDATA%\Chess Vision AI\updates\<version>\…part`. The size and SHA-256 must match `SHA256SUMS.txt`, and the file must be a Windows executable; otherwise the file is deleted and nothing is installed. An interrupted download is deleted and can be retried.
+3. **Update now** – the verified download is hashed again, a small plan file is written, and the **new, verified .exe is started as the update helper** (`CVA_UPDATE_PLAN` environment variable; it opens no window). The helper does not use any file of the running app. The app then quits.
+4. **Helper** – waits until the old app has exited → renames the original `.exe` to `<name>.exe.bak` (this also proves nothing still has it open; it retries while the launcher releases the file) → copies the new file next to it → verifies size and SHA-256 → renames it into place → verifies again → **starts the new version** → waits for the new app to confirm a successful start (it writes `launch-ok.json` once its window has loaded) → only then deletes the backup.
+5. **Recovery** – if any step fails, or the new version does not confirm within 90 s, the helper stops it, restores the backup, starts the previous version again and records the failure; the old app shows it in **Update history** and in a message. If even the restore fails, the previous version stays on disk as `<name>.exe.bak` and the message says so.
 
-## In the app: Settings → Application
-* Shows the **current version**, the **latest version**, the update **status**, and the **Check for updates / Download / Restart and install** buttons. Opening Settings checks GitHub Releases (at most once every five minutes).
-* Download shows a progress bar. A failed or interrupted download leaves the update offered: the button becomes **Retry download**, and the failure is recorded in the **update history**.
-* Before the installer is launched the attempt is recorded. On the next start the app compares the version it is running with the recorded target: matching means **Installed**; still on the old version means **Did not install**, with a note that settings and history were not touched.
-* There is no downgrade path. An older version advertised by a release is ignored.
-* The installer is not code-signed; electron-updater still verifies the SHA-512 from `latest.yml` before it will install anything.
-* The Chrome extension question does not arise: there is none ([EXTENSION.md](EXTENSION.md)). This updater only ever updates the desktop app.
+## The original portable file
+electron-builder's portable target unpacks the real app into a temporary folder and runs it from there, so `process.execPath` is **not** the file the user started. The launcher provides `PORTABLE_EXECUTABLE_FILE` (original file) and `PORTABLE_EXECUTABLE_DIR`; only these are used. If they are missing or inconsistent, the file is not an `.exe`, it is inside the temp folder (for example started from inside a zip), or it no longer exists, updating is disabled with an explanation, and the temporary copy is never overwritten.
+
+## Write-protected folders
+If the folder of the `.exe` cannot be written to (for example `C:\Program Files`), the check still works but Download/Update now are disabled with a clear message: move the `.exe` to a folder you can write to (Documents, Desktop) and start it from there. The app never asks for administrator rights.
+
+## Your data
+Settings, analysis history, engine preferences and learned piece styles live in `%APPDATA%\Chess Vision AI`, never inside the temporary extraction folder or next to the `.exe`. Only the program file is replaced. (Tested: the helper tests check that files in the data folder are byte-identical after update and after rollback.)
+
+## Security notes
+* HTTPS only, official repository only, no user-supplied update URL, validated metadata, no path traversal (file names come from a strict pattern; the plan is validated: absolute paths, backup must be `<target>.bak`, source must be inside the updates folder and named for the target version).
+* The helper never executes anything taken from release metadata. The only program it starts is the original `.exe` path taken from `PORTABLE_EXECUTABLE_FILE`, with no arguments.
+* **SHA-256 limits:** the expected checksum is published in the *same* GitHub release as the file. It protects against corrupted or truncated downloads and against a mismatched asset; it does **not** protect against someone who can publish to the repository (they could publish a matching checksum too). The strong fix is Windows code signing or separately signed release metadata, which is **not configured** ([CODE-SIGNING.md](CODE-SIGNING.md)).
+* The Chrome-extension question does not arise: there is none ([EXTENSION.md](EXTENSION.md)).
 
 ## Publishing an update (maintainers)
 1. Bump `version` in `package.json`, add a `## [X.Y.Z]` section to `CHANGELOG.md`.
 2. `git tag vX.Y.Z && git push origin vX.Y.Z`.
-3. The Release workflow (semver tag, no existing release for the tag, lint + typecheck + all tests first, nothing published if any step fails) builds and publishes `ChessVisionAI-X.Y.Z-portable.exe` and `SHA256SUMS.txt`.
+3. The Release workflow checks the tag (semver, equals package.json, release not yet existing), runs lint + typecheck + all tests, builds the portable `.exe` on Windows, writes `SHA256SUMS.txt` and `release-metadata.json`, creates the release as a **draft**, checks that all three assets arrived, and only then publishes it. A failure anywhere leaves nothing public.
 
-## Testing an update end to end
-Install version A from a release, publish version B (> A), start A → *Settings → Check for updates*. This has **not** been exercised against a real GitHub release yet (see [STATUS.md](STATUS.md)); the update *policy* is unit-tested with a fake updater.
+## Testing
+* `npx vitest run tests/portable.test.ts` – version comparison, GitHub API responses, update detection, download progress, SHA-256 validation, invalid checksum, interrupted download, missing assets, original-path detection, helper execution, process shutdown (a real child process), replacement, backup, rollback, relaunch, user-data preservation. These also run on a **Windows runner** in CI (`windows-update-tests`).
+* The manual workflow **E2E portable self-update** (`e2e-portable-update.yml`) builds two real portable executables on Windows and exercises the helper with them (successful replacement + confirmed start; rollback when the new app does not confirm). It does not download from GitHub.
+* **Not yet done:** a full run on a real Windows machine: install version A from a release, publish version B, click *Update now*. Until that has been done, do not treat the self-update as proven (see [STATUS.md](STATUS.md)).
