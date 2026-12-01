@@ -25,9 +25,11 @@ export async function runSelfTest(ctx: SelfTestContext, out: string): Promise<bo
   };
   let ok = false;
   try {
+    // start() is single-flight: this joins the start the app already began. (The initial status is "missing / not started", so it
+    // must not be polled directly.)
+    let status = await ctx.engine.start();
     const deadline = Date.now() + 60_000;
-    let status = ctx.engine.status();
-    while (status.state !== 'ready' && status.state !== 'error' && status.state !== 'missing' && Date.now() < deadline) {
+    while ((status.state === 'starting') && Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 200));
       status = ctx.engine.status();
     }
