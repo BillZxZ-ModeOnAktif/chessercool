@@ -4,7 +4,7 @@ A Windows desktop chess **analysis** app: genuine **Stockfish 19** over UCI, a p
 
 > **Analysis and training only.** Chess Vision AI is for studying positions, reviewing finished games and puzzles. It does not hook into any website, does not read a game in progress, and refuses to capture windows that look like live play. See [docs/FAIR-PLAY.md](docs/FAIR-PLAY.md).
 
-- Repository: https://github.com/OWNER/chessercool *(replace `OWNER` with your GitHub account: `npm run configure:repo -- <your-user>`)*
+- Repository: https://github.com/BillZxZ-ModeOnAktif/chessercool
 - License: GPL-3.0-or-later (Stockfish and chessground are GPL-3.0). See [LICENSE](LICENSE) and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 - Honest verification status of every feature: **[docs/STATUS.md](docs/STATUS.md)**
 

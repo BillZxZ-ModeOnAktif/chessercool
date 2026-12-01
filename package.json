@@ -6,13 +6,13 @@
   "author": "Chess Vision AI contributors",
   "license": "GPL-3.0-or-later",
   "main": "dist-electron/electron/main.js",
-  "homepage": "https://github.com/OWNER/chessercool",
+  "homepage": "https://github.com/BillZxZ-ModeOnAktif/chessercool",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/OWNER/chessercool.git"
+    "url": "git+https://github.com/BillZxZ-ModeOnAktif/chessercool.git"
   },
   "bugs": {
-    "url": "https://github.com/OWNER/chessercool/issues"
+    "url": "https://github.com/BillZxZ-ModeOnAktif/chessercool/issues"
   },
   "private": true,
   "engines": {
