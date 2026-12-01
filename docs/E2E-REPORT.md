@@ -2,7 +2,7 @@
 
 What was **really run** on a GitHub-hosted Windows runner (`windows-latest`), by `.github/workflows/e2e-installer.yml` (manual) and `scripts/e2e/n*.ps1`. Nothing here comes from unit tests or from a browser. The workflow builds two real NSIS installers (A = 1.0.0, B = 1.0.1 with `latest.yml` and `.blockmap`), installs A **silently** into `C:\Users\runneradmin\Custom Apps\Chess Vision AI` and drives the installed app. Installers from every run are attached to the run as the `windows-installers` artifact.
 
-**Last full pass of the installer pipeline:** run [46639644110](https://github.com/BillZxZ-ModeOnAktif/chessercool/actions/runs/46639644110), commit `fa7e8c3`: n0–n4 all passed (45 checks). The first run (`eaa171c`) found real problems in the *test scripts* only (version string `1.0.1.0` vs `1.0.1`, uninstall-entry name match); the app itself behaved the same.
+**Last full pass of the installer pipeline:** run [46642771257](https://github.com/BillZxZ-ModeOnAktif/chessercool/actions/runs/46642771257), commit `75ca537`: n0–n4 all passed (55 checks, 0 failures) on the final code after the portable updater was removed. An earlier run (`eaa171c`) found real problems in the *test scripts* only (version string `1.0.1.0` vs `1.0.1`, uninstall-entry name match); the app itself behaved the same.
 
 | Scenario | What was checked | Result |
 |---|---|---|
