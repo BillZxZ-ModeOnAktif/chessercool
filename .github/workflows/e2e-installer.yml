@@ -66,6 +66,17 @@ jobs:
           name: windows-installers
           path: ${{ runner.temp }}\artifact
           if-no-files-found: error
+      - name: Single installer for manual installation (1.0.0 only)
+        shell: pwsh
+        run: |
+          $d = "$env:RUNNER_TEMP\single"; New-Item -ItemType Directory -Force $d | Out-Null
+          Copy-Item "$env:RUNNER_TEMP\e2e\feedA\ChessVisionAI-Setup-$env:A_VERSION.exe" $d
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChessVisionAI-Setup-installer-only
+          path: ${{ runner.temp }}\single
+          compression-level: 0
+          if-no-files-found: error
       - name: n0 Fresh install into a custom directory
         id: n0
         continue-on-error: true
