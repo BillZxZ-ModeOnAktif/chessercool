@@ -20,7 +20,7 @@ import { PortableUpdater, type UpdateController } from './portable/PortableUpdat
 import { MARKER_FILE, PLAN_FILE, RESULT_FILE, planSchema, resultSchema } from './portable/helper';
 import { locatePortable, type PortableLocation } from './portable/locate';
 import { spawnHelper } from './portable/spawnHelper';
-import { runSelfTest } from './selftest';
+import { runSelfTest, runUpdateSelfTest } from './selftest';
 import { addEntry, applyHelperFailure, parseUpdateHistory, reconcile, type UpdateHistoryEntry } from '../shared/updateHistory';
 
 // ------------------------------------------------------------------ bootstrap
@@ -331,7 +331,11 @@ async function boot(): Promise<void> {
   updateHistory = reconcile(parseUpdateHistory(readJson(updateHistoryFile)), app.getVersion());
   helperFailureMessage = consumeHelperResult();
   try { writeJsonAtomic(updateHistoryFile, updateHistory); } catch { /* read-only profile: history stays in memory */ }
+  // Update-test builds only (they ship resources/e2e-feed.json; release builds never do): a local feed instead of GitHub.
+  const testFeed = existsSync(join(process.resourcesPath, 'e2e-feed.json')) && /^http:\/\/127\.0\.0\.1:\d{2,5}\/?$/.test(process.env.CVA_E2E_FEED_URL ?? '') ? process.env.CVA_E2E_FEED_URL : undefined;
+  const seenEvents: UpdateEvent[] = [];
   const emitUpdate = (e: UpdateEvent) => {
+    if (process.env.CVA_SELFTEST_UPDATE_OUT) seenEvents.push(e);
     if (e.type === 'downloaded') recordUpdate({ version: e.version, outcome: 'downloaded' });
     if (e.type === 'error' && updateDownloading) recordUpdate({ version: updateOffered, outcome: 'interrupted', note: e.message });
     if (e.type === 'available') updateOffered = e.version;
@@ -356,9 +360,14 @@ async function boot(): Promise<void> {
       repo: repoConfig,
       getSettings: () => settings.get().updates,
       emit: emitUpdate,
+      testFeedUrl: testFeed,
       onInstall: (version) => recordUpdate({ version, outcome: 'installing' }),
       logger,
     });
+  }
+  if (process.env.CVA_SELFTEST_UPDATE_OUT) {
+    void runUpdateSelfTest(updater, seenEvents, process.env.CVA_SELFTEST_UPDATE_OUT, app.getVersion(), process.env.CVA_SELFTEST_UPDATE_INSTALL === '1')
+      .then(() => { if (process.env.CVA_SELFTEST_UPDATE_INSTALL !== '1') app.exit(0); });
   }
 
   registerIpc();

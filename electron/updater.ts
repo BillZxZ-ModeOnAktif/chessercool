@@ -12,7 +12,7 @@ export interface UpdaterLike extends EventEmitter {
   checkForUpdates(): Promise<unknown>;
   downloadUpdate(): Promise<unknown>;
   quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void;
-  setFeedURL(options: { provider: 'github'; owner: string; repo: string }): void;
+  setFeedURL(options: { provider: 'github'; owner: string; repo: string } | { provider: 'generic'; url: string }): void;
 }
 
 export interface RepoConfig { owner: string; repo: string }
@@ -54,6 +54,8 @@ export interface UpdaterDeps {
   /** Called just before the installer is launched, so the attempt can be recorded and checked after the restart. */
   onInstall?: (version: string) => void;
   logger?: Logger;
+  /** Update-test builds only (see main.ts): a local feed instead of GitHub. Never set in release builds. */
+  testFeedUrl?: string;
 }
 
 /**
@@ -76,7 +78,7 @@ export class UpdaterService {
       : validateRepo(d.repo);
     if (this.disabledReason) return;
     const u = d.updater;
-    u.setFeedURL({ provider: 'github', owner: d.repo.owner, repo: d.repo.repo });
+    u.setFeedURL(d.testFeedUrl ? { provider: 'generic', url: d.testFeedUrl } : { provider: 'github', owner: d.repo.owner, repo: d.repo.repo });
     u.allowDowngrade = false;
     u.autoInstallOnAppQuit = false;
     u.autoDownload = false;
@@ -132,7 +134,8 @@ export class UpdaterService {
     if (this.state !== 'downloaded') return false;
     this.log.info('installing update', { version: this.offered });
     try { this.d.onInstall?.(this.offered ?? ''); } catch (e) { this.log.warn('could not record install attempt', { message: (e as Error).message }); }
-    this.d.updater.quitAndInstall(false, true);
+    // Silent: the wizard is not shown again for an update. It reinstalls into the folder the user chose and relaunches the app.
+    this.d.updater.quitAndInstall(true, true);
     return true;
   }
 

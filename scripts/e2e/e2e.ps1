@@ -32,11 +32,13 @@ function Invoke-Selftest([string]$Exe, [string]$Name) {
   $out = Join-Path $global:E2E "selftest-$Name.json"
   Remove-Item $out -ErrorAction SilentlyContinue
   $env:CVA_SELFTEST_OUT = $out
-  Start-Process -FilePath $Exe | Out-Null
+  $proc = Start-Process -FilePath $Exe -PassThru
   Remove-Item Env:CVA_SELFTEST_OUT
+  $global:LastExit = $null
   $deadline = (Get-Date).AddSeconds(180)
   while (-not (Test-Path $out) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 1 }
   if (-not (Test-Path $out)) { Write-Host "no self-test report from $Exe"; Stop-App; return $null }
+  if ($proc -and $proc.WaitForExit(40000)) { $global:LastExit = $proc.ExitCode }   # clean shutdown: the app quits by itself after the self-test
   Start-Sleep -Seconds 1
   $raw = Get-Content $out -Raw
   Write-Host $raw

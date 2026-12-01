@@ -156,7 +156,7 @@ class FakeUpdater extends EventEmitter implements UpdaterLike {
   feed: unknown = null; installed = 0;
   nextCheck: () => Promise<void> = async () => {};
   nextDownload: () => Promise<void> = async () => {};
-  setFeedURL(o: { provider: 'github'; owner: string; repo: string }) { this.feed = o; }
+  setFeedURL(o: { provider: 'github'; owner: string; repo: string } | { provider: 'generic'; url: string }) { this.feed = o; }
   async checkForUpdates() { this.emit('checking-for-update'); await this.nextCheck(); }
   async downloadUpdate() { await this.nextDownload(); }
   quitAndInstall() { this.installed++; }

@@ -1,0 +1,122 @@
+name: E2E NSIS installer + update (manual)
+
+# Manual Windows end-to-end validation of the REAL NSIS installer and electron-updater (no GitHub release involved):
+#   builds installer A (current version) and B (version + 0.0.1, with latest.yml + blockmap), then on this Windows runner:
+#   n0 silent install into a custom directory (with spaces): files, Stockfish, licenses, Start Menu + Desktop shortcuts, uninstall entry
+#   n1 startup from every shortcut, Stockfish UCI init + real search from the install dir, clean shutdown
+#   n2 update failures: wrong sha512 in latest.yml, interrupted download -> nothing installed, A keeps working
+#   n3 update 1.0.0 -> 1.0.1 through the installed app's real updater (local feed on 127.0.0.1), relaunch, Stockfish, data kept
+#   n4 silent uninstall: app files + shortcuts removed, user data kept
+# The GitHub Releases feed itself cannot be exercised here (it needs a real published release).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CVA_DISABLE_GPU: '1'
+  CVA_E2E_BUILD: '1'
+
+jobs:
+  e2e:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run gen:icon
+      - run: npm run licenses
+      - name: Build installer A (current version)
+        shell: pwsh
+        run: |
+          npm run dist
+          $v = node -p "require('./package.json').version"
+          $d = "$env:RUNNER_TEMP\e2e\feedA"; New-Item -ItemType Directory -Force $d | Out-Null
+          Copy-Item "release\ChessVisionAI-Setup-$v.exe" $d
+          Get-ChildItem release | Format-Table Name, Length
+          "A_VERSION=$v" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Build installer B (version + 0.0.1) with update metadata
+        shell: pwsh
+        run: |
+          $parts = "$env:A_VERSION".Split('.'); $b = "$($parts[0]).$($parts[1]).$([int]$parts[2] + 1)"
+          npm version $b --no-git-tag-version
+          npm run dist
+          $d = "$env:RUNNER_TEMP\e2e\feedB"; New-Item -ItemType Directory -Force $d | Out-Null
+          Copy-Item "release\ChessVisionAI-Setup-$b.exe", "release\ChessVisionAI-Setup-$b.exe.blockmap", "release\latest.yml" $d
+          Get-Content "$d\latest.yml"
+          "B_VERSION=$b" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Collect installers for manual testing
+        shell: pwsh
+        run: |
+          $out = "$env:RUNNER_TEMP\artifact"; New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item "$env:RUNNER_TEMP\e2e\feedA\*.exe" $out
+          Copy-Item "$env:RUNNER_TEMP\e2e\feedB\*" $out
+          $rows = Get-ChildItem $out -Filter *.exe | ForEach-Object {
+            if ($_.Length -lt 50MB) { throw "$($_.Name) is suspiciously small" }
+            $b = [IO.File]::ReadAllBytes($_.FullName)[0..1]; if ([char]$b[0] -ne 'M' -or [char]$b[1] -ne 'Z') { throw "$($_.Name) is not a PE file" }
+            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(); "| $($_.Name) | $([math]::Round($_.Length/1MB,1)) MB | ``$h`` |" }
+          Add-Content $env:GITHUB_STEP_SUMMARY "### Built installers`n`n| File | Size | SHA-256 |`n|---|---|---|`n$($rows -join "`n")`n"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installers
+          path: ${{ runner.temp }}\artifact
+          if-no-files-found: error
+      - name: n0 Fresh install into a custom directory
+        id: n0
+        continue-on-error: true
+        shell: pwsh
+        run: ./scripts/e2e/n0-install.ps1
+      - name: n1 Startup, shortcuts, Stockfish, shutdown
+        id: n1
+        continue-on-error: true
+        shell: pwsh
+        run: ./scripts/e2e/n1-startup.ps1
+      - name: n2 Update failure recovery
+        id: n2
+        continue-on-error: true
+        shell: pwsh
+        run: ./scripts/e2e/n2-update-failures.ps1
+      - name: n3 Update 1.0.0 to 1.0.1
+        id: n3
+        continue-on-error: true
+        shell: pwsh
+        run: ./scripts/e2e/n3-update.ps1
+      - name: n4 Uninstall
+        id: n4
+        continue-on-error: true
+        shell: pwsh
+        run: ./scripts/e2e/n4-uninstall.ps1
+      - name: Collect logs
+        if: always()
+        shell: pwsh
+        run: |
+          $d = "$env:RUNNER_TEMP\e2e-logs"; New-Item -ItemType Directory -Force $d | Out-Null
+          Copy-Item "$env:RUNNER_TEMP\e2e\*.json" $d -ErrorAction SilentlyContinue
+          Copy-Item "$env:RUNNER_TEMP\e2e\results" "$d\results" -Recurse -ErrorAction SilentlyContinue
+          Copy-Item "$env:APPDATA\Chess Vision AI\logs" "$d\app-logs" -Recurse -ErrorAction SilentlyContinue
+          Copy-Item "$env:LOCALAPPDATA\chess-vision-ai-updater" "$d\updater-cache" -Recurse -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-installer-logs
+          path: ${{ runner.temp }}\e2e-logs
+          if-no-files-found: ignore
+      - name: Verdict
+        if: always()
+        shell: pwsh
+        env:
+          N0: ${{ steps.n0.outcome }}
+          N1: ${{ steps.n1.outcome }}
+          N2: ${{ steps.n2.outcome }}
+          N3: ${{ steps.n3.outcome }}
+          N4: ${{ steps.n4.outcome }}
+        run: |
+          $names = 'N0','N1','N2','N3','N4'
+          $rows = $names | ForEach-Object { "| $_ | $((Get-Item env:$_).Value) |" }
+          Add-Content $env:GITHUB_STEP_SUMMARY "### Verdict`n`n| Scenario | Outcome |`n|---|---|`n$($rows -join "`n")`n"
+          if ($names | Where-Object { (Get-Item env:$_).Value -ne 'success' }) { throw 'at least one scenario failed' }

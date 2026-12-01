@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import type { EngineService } from './engineService';
 import type { PortableLocation } from './portable/locate';
-import type { AnalysisResult } from '../shared/types';
+import type { AnalysisResult, UpdateEvent } from '../shared/types';
 
 /**
  * Self-test mode for the Windows end-to-end workflow (`CVA_SELFTEST_OUT=<file>`): start normally, wait for the bundled Stockfish,
@@ -15,6 +15,32 @@ export interface SelfTestContext {
   packaged: boolean;
   userData: string;
   portable: PortableLocation | null;
+}
+
+/**
+ * Update self-test (Windows E2E only; `CVA_SELFTEST_UPDATE_OUT=<file>`, optionally `CVA_SELFTEST_UPDATE_INSTALL=1`): drives the app's real
+ * updater (check → download → optionally install) and writes what it saw. The events are the ones the Settings screen receives.
+ */
+export async function runUpdateSelfTest(updater: { check(): Promise<void>; download(): Promise<void>; install(): boolean | Promise<boolean> }, events: UpdateEvent[], out: string, version: string, install: boolean): Promise<void> {
+  const waitFor = async (pred: (e: UpdateEvent) => boolean, ms: number, from = 0): Promise<UpdateEvent | null> => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) { const e = events.slice(from).find(pred); if (e) return e; await new Promise((r) => setTimeout(r, 100)); }
+    return null;
+  };
+  const report: Record<string, unknown> = { updateSelftest: 1, version };
+  const write = () => writeFileSync(out, JSON.stringify(report, null, 2));
+  await updater.check();
+  const first = await waitFor((e) => e.type === 'available' || e.type === 'not-available' || e.type === 'error' || e.type === 'disabled', 90_000);
+  report.check = first;
+  if (first?.type === 'available') {
+    const mark = events.length;
+    await updater.download();
+    const done = await waitFor((e) => e.type === 'downloaded' || e.type === 'error', 180_000, mark);
+    const after = events.slice(mark);
+    report.download = { result: done, progressEvents: after.filter((e) => e.type === 'progress').length, sawSpeed: after.some((e) => e.type === 'progress' && e.bytesPerSecond > 0) };
+    if (done?.type === 'downloaded' && install) { report.installRequested = true; write(); report.installStarted = await updater.install(); }
+  }
+  write();
 }
 
 export async function runSelfTest(ctx: SelfTestContext, out: string): Promise<boolean> {
