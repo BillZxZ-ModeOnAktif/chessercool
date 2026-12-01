@@ -97,6 +97,7 @@ export async function runHelper(plan: Plan, deps: HelperDeps): Promise<HelperRes
   const stamp = () => new Date(deps.now()).toISOString();
   const result = (r: Omit<HelperResult, 'mode' | 'fromVersion' | 'toVersion' | 'at'>): HelperResult => ({ mode: plan.mode, fromVersion: plan.fromVersion, toVersion: plan.toVersion, at: stamp(), ...r });
   const finish = async (r: HelperResult, relaunch: boolean): Promise<HelperResult> => {
+    log(`result: ok=${r.ok} rolledBack=${r.rolledBack ?? 'n/a'} ${r.error ?? ''}`.trim());
     try { await deps.persist?.(r); } catch { /* best effort */ }
     if (relaunch) deps.launch(target);
     return r;

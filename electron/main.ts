@@ -20,11 +20,13 @@ import { PortableUpdater, type UpdateController } from './portable/PortableUpdat
 import { MARKER_FILE, PLAN_FILE, RESULT_FILE, planSchema, resultSchema } from './portable/helper';
 import { locatePortable, type PortableLocation } from './portable/locate';
 import { spawnHelper } from './portable/spawnHelper';
+import { runSelfTest } from './selftest';
 import { addEntry, applyHelperFailure, parseUpdateHistory, reconcile, type UpdateHistoryEntry } from '../shared/updateHistory';
 
 // ------------------------------------------------------------------ bootstrap
 
 const isDev = !!process.env.CVA_DEV_URL;
+if (process.env.CVA_DISABLE_GPU) app.disableHardwareAcceleration(); // headless CI runners
 const userData = app.getPath('userData'); // %APPDATA%\Chess Vision AI — never inside the install directory
 const logger = createLogger({ dir: join(userData, 'logs'), level: isDev ? 'debug' : 'info', console: isDev }, 'main');
 const repoUrl = `https://github.com/${repoConfig.owner}/${repoConfig.repo}`;
@@ -362,6 +364,11 @@ async function boot(): Promise<void> {
   registerIpc();
   createWindow();
   void engine.start();
+  const selfTestOut = process.env.CVA_SELFTEST_OUT;
+  if (selfTestOut) {
+    // Windows E2E workflow only: report what this process really sees, then quit (see electron/selftest.ts).
+    void runSelfTest({ engine, version: app.getVersion(), packaged: app.isPackaged, userData, portable: portableLocation }, selfTestOut).then((ok) => app.exit(ok ? 0 : 1));
+  }
   if (settings.get().updates.checkOnStartup) setTimeout(() => void updater.check(), 8000);
   logger.info('app started', { version: app.getVersion(), packaged: app.isPackaged, platform: process.platform });
 }
