@@ -1,7 +1,7 @@
 {
   "name": "chess-vision-ai",
   "productName": "Chess Vision AI",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Professional desktop chess analyzer: Stockfish 19, chessboard recognition from screenshots, MultiPV variation explorer.",
   "author": "Chess Vision AI contributors",
   "license": "GPL-3.0-or-later",

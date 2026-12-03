@@ -2,7 +2,7 @@
 
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/) and the project uses [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## [1.0.1] - 2026-12-03
 
 - Move ratings like Chess.com: Brilliant, Great, Best, Excellent, Good, Book, Inaccuracy, Mistake, Miss, Blunder, with badges on the board and in the move list; opening book from the Lichess CC0 database. See `docs/RATINGS.md` for exactly what is and is not Chess.com's own numbers.
 - Photo of a real board: 4/6-corner rectification (folding boards), calibration from the starting position, multi-photo fusion, correction learning. See `docs/PHOTO.md` for measured accuracy and limits.
