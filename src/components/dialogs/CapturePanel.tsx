@@ -93,6 +93,17 @@ export function CapturePanel() {
     if (sources.length && !sources.some((s) => s.id === sel)) { setConn('lost'); setConnNote('The selected window is gone (closed, or the browser was restarted).'); }
   }, [sources, sel, capturing, loadingList]);
 
+  /** Browser build: the browser's own tab/window picker (needs this click). */
+  const canPick = typeof (window.cva?.capture as { pick?: unknown } | undefined)?.pick === 'function';
+  const pickShare = async () => {
+    try {
+      const picked = await api.capture.pick!();
+      const list = await refreshList();
+      const found = picked && list.find((x) => x.id === picked.id);
+      if (found && !found.hint) select(found);
+    } catch (e) { setListError((e as Error).message.replace(/^\[\w+\]\s*/, '')); }
+  };
+
   const resetTracking = useCallback(() => { sync.current.reset(); lastRect.current = null; lastBytes.current = null; setLastReview(false); }, []);
 
   useEffect(() => {
@@ -250,6 +261,7 @@ export function CapturePanel() {
             <span>{t('capture_windows')}{browsers.length > 0 && <span className="ml-1 normal-case text-mute">· {browsers.length} {browsers.length === 1 ? 'browser window' : 'browser windows'}</span>}</span>
             <button className="flex items-center gap-1 hover:text-fg disabled:opacity-50" onClick={() => void refreshList()} disabled={loadingList || capturing} data-testid="capture-refresh"><Icon name="refresh" size={11} className={loadingList ? 'spin' : ''} />{t('cap_refresh')}</button>
           </div>
+          {canPick && <button className="btn mb-2 w-full" onClick={() => void pickShare()} disabled={capturing} data-testid="capture-share"><Icon name="eye" size={14} />{t('cap_share')}</button>}
           {listError && <p className="mb-1 text-xs text-bad">{listError}</p>}
           <div className="max-h-48 space-y-2 overflow-auto" data-testid="capture-sources">
             {sources.length === 0 && !listError && <p className="text-xs text-faint">{t('capture_none')}</p>}

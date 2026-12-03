@@ -2,6 +2,7 @@ node_modules/
 dist/
 dist-electron/
 dist-uitest/
+dist-web/
 release/
 resources/engine/
 *.log

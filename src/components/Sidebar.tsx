@@ -11,14 +11,14 @@ export function Sidebar() {
   const t = useT();
   const item = (icon: IconName, label: string, onClick: () => void, active = false, testId?: string) => (
     <button onClick={onClick} data-testid={testId}
-      className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors ${active ? 'bg-accent/15 text-fg' : 'text-mute hover:bg-raise hover:text-fg'}`}>
+      className={`flex w-full items-center gap-3 max-md:w-auto max-md:shrink-0 max-md:whitespace-nowrap rounded-lg px-3 py-2 text-left text-sm transition-colors ${active ? 'bg-accent/15 text-fg' : 'text-mute hover:bg-raise hover:text-fg'}`}>
       <Icon name={icon} size={17} className={active ? 'text-accent' : ''} />{label}
     </button>
   );
   const open = (k: DialogKind) => () => { d({ type: 'view', view: 'analysis' }); d({ type: 'dialog', dialog: k }); };
   return (
-    <nav className="flex min-h-0 w-[236px] shrink-0 flex-col gap-1 border-r border-line bg-panel px-3 py-4" aria-label="Main">
-      <div className="mb-4 flex items-center gap-2.5 px-2"><Logo size={30} /><div className="leading-tight"><div className="font-semibold">Chess Vision</div><div className="text-[11px] uppercase tracking-[.18em] text-accent">AI</div></div></div>
+    <nav className="flex min-h-0 shrink-0 gap-1 border-b border-line bg-panel px-2 py-2 max-md:w-full max-md:flex-row max-md:overflow-x-auto md:w-[236px] md:flex-col md:border-b-0 md:border-r md:px-3 md:py-4" aria-label="Main">
+      <div className="mb-4 flex items-center gap-2.5 px-2 max-md:hidden"><Logo size={30} /><div className="leading-tight"><div className="font-semibold">Chess Vision</div><div className="text-[11px] uppercase tracking-[.18em] text-accent">AI</div></div></div>
       {item('target', t('nav_analysis'), () => d({ type: 'view', view: 'analysis' }), s.view === 'analysis', 'nav-analysis')}
       {item('cpu', t('nav_train'), () => d({ type: 'view', view: 'train' }), s.view === 'train', 'nav-train')}
       {item('layers', t('nav_review'), () => d({ type: 'view', view: 'review' }), s.view === 'review', 'nav-review')}
@@ -26,11 +26,11 @@ export function Sidebar() {
       {item('keyboard', t('nav_fen'), open('fen'), false, 'nav-fen')}
       {item('camera', t('nav_screenshot'), open('shot'), false, 'nav-shot')}
       {item('eye', t('nav_capture'), open('capture'), false, 'nav-capture')}
-      <div className="mt-4 flex items-center justify-between px-3 text-[11px] uppercase tracking-wide text-faint">
+      <div className="mt-4 flex items-center justify-between px-3 text-[11px] max-md:hidden uppercase tracking-wide text-faint">
         <span>{t('recent')}</span>
         {s.history.length > 0 && <button className="hover:text-fg" onClick={() => api.history.clear().then(() => d({ type: 'history', history: [] }))}>{t('clear')}</button>}
       </div>
-      <div className="min-h-0 flex-1 overflow-auto" data-testid="history">
+      <div className="min-h-0 flex-1 overflow-auto max-md:hidden" data-testid="history">
         {s.history.length === 0 && <p className="px-3 py-2 text-xs text-faint">{t('recent_empty')}</p>}
         {s.history.map((h) => (
           <div key={h.id} className="group flex items-center rounded-lg hover:bg-raise">
@@ -49,7 +49,7 @@ export function Sidebar() {
         ))}
       </div>
       {item('gear', t('nav_settings'), () => d({ type: 'view', view: 'settings' }), s.view === 'settings', 'nav-settings')}
-      <div className="px-3 pt-1 text-[11px] text-faint">v{s.info?.version ?? '–'}</div>
+      <div className="px-3 pt-1 text-[11px] text-faint max-md:hidden">v{s.info?.version ?? '–'}</div>
     </nav>
   );
 }

@@ -35,6 +35,8 @@
     "licenses": "node scripts/collect-licenses.mjs",
     "configure:repo": "node scripts/configure-repo.mjs",
     "dist": "npm run build && electron-builder --config electron-builder.config.cjs --win nsis --x64 --publish never",
+    "build:web": "vite build --mode web",
+    "preview:web": "vite preview --mode web --outDir dist-web --port 4173",
     "ui:mock": "vite build --mode uitest --outDir dist-uitest",
     "release:notes": "node scripts/release-notes.mjs",
     "ui:bridge": "tsx scripts/uiBridge.ts"
@@ -60,6 +62,7 @@
     "electron-builder": "^26.18.0",
     "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.1.1",
+    "events": "^3.3.0",
     "globals": "^17.14.0",
     "pngjs": "^7.0.0",
     "react": "^19.3.1",

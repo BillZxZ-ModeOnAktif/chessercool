@@ -5,13 +5,8 @@ import { join } from 'node:path';
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 const ORDER: Record<LogLevel, number> = { debug: 10, info: 20, warn: 30, error: 40 };
 
-export interface Logger {
-  debug(msg: string, ctx?: Record<string, unknown>): void;
-  info(msg: string, ctx?: Record<string, unknown>): void;
-  warn(msg: string, ctx?: Record<string, unknown>): void;
-  error(msg: string, ctx?: Record<string, unknown>): void;
-  child(scope: string): Logger;
-}
+import type { Logger } from '../shared/nullLogger';
+export type { Logger } from '../shared/nullLogger';
 
 /** Remove user-identifying path segments and cap very long values before anything reaches the log file. */
 export function redact(value: unknown, depth = 0): unknown {
@@ -89,7 +84,4 @@ export function createLogger(opts: LoggerOptions, scope = 'app'): Logger {
   return make(scope);
 }
 
-export const nullLogger: Logger = {
-  debug() {}, info() {}, warn() {}, error() {},
-  child() { return nullLogger; },
-};
+export { nullLogger } from '../shared/nullLogger';

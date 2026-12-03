@@ -21,6 +21,7 @@ First version. See [docs/STATUS.md](docs/STATUS.md) for what has and has not bee
 - Windows installer (NSIS, per-user, `ChessVisionAI-Setup-<version>.exe`): welcome, license, install folder, Start Menu and Desktop shortcuts, finish with "Run Chess Vision AI", clean uninstall that keeps your data in `%APPDATA%\Chess Vision AI`.
 - In-app updates through electron-updater and GitHub Releases (`latest.yml`, SHA-512 check, no downgrades, release date and changelog, progress and speed, silent install and automatic restart into the same folder, update history).
 - Release pipeline: semver tag check, no overwrite of an existing release, lint, typecheck, all tests, real-engine tests, installer build, consistency check of installer/blockmap/`latest.yml`, draft → asset verification → publish, release notes from this file.
+- Website build for Vercel (`npm run build:web`, `vercel.json`): the same UI with Stockfish 19 lite in a Web Worker, browser storage, tab/window sharing for Live capture (same fair-play guard), phone-width layout. See docs/WEB.md.
 - Windows installer end-to-end workflow (install into a custom folder, shortcuts, Stockfish, shutdown, update, failure recovery, uninstall, data preservation).
 - ESLint, dependency validation, SECURITY.md.
 

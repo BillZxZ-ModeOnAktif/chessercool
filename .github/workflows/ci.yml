@@ -35,6 +35,10 @@ jobs:
       - name: Real-engine tests
         run: npm run test:real-engine
       - run: npm run build:renderer
+      - name: Build the website (Vercel) and check its engine files
+        run: |
+          npm run build:web
+          test -s dist-web/index.html && test -s dist-web/engine/stockfish-19-lite-single.wasm && test -s dist-web/engine/COPYING-STOCKFISH.txt
       - name: Production bundle must not contain the UI-test stand-ins
         run: |
           if grep -R -e "UI-TEST ONLY" -e "__cvaBridge" -e "__cvaMock" dist; then echo "UI-test code leaked into the production bundle"; exit 1; fi

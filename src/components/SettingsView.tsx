@@ -56,7 +56,7 @@ export function SettingsView() {
             </div>
             <div className="mt-2 flex flex-wrap gap-2">
               <button className="btn" onClick={() => api.engine.restart().catch((err: Error) => toast(d, 'bad', err.message))}><Icon name="refresh" size={14} />{t('restart_engine')}</button>
-              <button className="btn" onClick={() => api.engine.chooseExecutable().catch((err: Error) => toast(d, 'bad', err.message))}><Icon name="folder" size={14} />{t('custom_engine')}</button>
+              {!s.info?.web && <button className="btn" onClick={() => api.engine.chooseExecutable().catch((err: Error) => toast(d, 'bad', err.message))}><Icon name="folder" size={14} />{t('custom_engine')}</button>}
               {eng.kind === 'custom' && <button className="btn" onClick={() => api.engine.useBundled().catch(() => undefined)}>{t('use_bundled')}</button>}
             </div>
           </div>
@@ -158,7 +158,7 @@ export function SettingsView() {
             <dt className="text-mute">Platform</dt><dd className="mono text-xs">{s.info?.platform}</dd>
           </dl>
           <div className="mt-3 flex flex-wrap gap-2">
-            <button className="btn" onClick={() => api.app.openLogFolder()}><Icon name="folder" size={14} />{t('open_logs')}</button>
+            {!s.info?.web && <button className="btn" onClick={() => api.app.openLogFolder()}><Icon name="folder" size={14} />{t('open_logs')}</button>}
             <button className="btn" onClick={async () => { d({ type: 'settings', settings: await api.settings.reset() }); }}>{t('reset_settings')}</button>
           </div>
           <p className="mt-4 text-xs text-faint">Chess Vision AI is free software (GPL-3.0). Chess analysis is performed by Stockfish, © the Stockfish developers. {t('fair_play')}</p>

@@ -28,9 +28,9 @@ export function App() {
   useEffect(() => { document.documentElement.lang = s.settings?.ui.language ?? 'en'; }, [s.settings?.ui.language]);
 
   return (
-    <div className="flex h-full min-h-0 bg-bg text-fg">
+    <div className="flex h-full min-h-0 flex-col bg-bg text-fg md:flex-row">
       <Sidebar />
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <UpdateBanner />
         {s.view === 'settings' ? <SettingsView /> : <AnalysisView />}
       </div>
@@ -69,8 +69,8 @@ function AnalysisView() {
   const terminal = isTerminal(fen);
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_380px] grid-rows-[auto_minmax(0,1fr)] gap-4 p-4">
-      <header className="col-span-2 flex items-center justify-between">
+    <div className="grid min-h-0 flex-1 auto-rows-max grid-cols-[minmax(0,1fr)] gap-3 overflow-auto p-2 lg:grid-cols-[minmax(0,1fr)_380px] lg:auto-rows-auto lg:grid-rows-[auto_minmax(0,1fr)] lg:gap-4 lg:overflow-visible lg:p-4">
+      <header className="flex flex-wrap items-center justify-between gap-2 lg:col-span-2">
         <div className="min-w-0">
           <h1 className="truncate text-lg font-semibold" data-testid="title">{s.title || t('empty_title')}</h1>
           <p className="truncate text-xs text-mute">
@@ -84,8 +84,8 @@ function AnalysisView() {
         </div>
       </header>
 
-      <div className="grid min-h-0 grid-rows-[minmax(0,1fr)_220px] gap-4">
-        <div className="min-h-0 [container-type:size]" data-testid="board-area">
+      <div className="flex flex-col gap-4 lg:grid lg:min-h-0 lg:grid-rows-[minmax(0,1fr)_220px]">
+        <div className="h-[min(96vw,62vh)] shrink-0 [container-type:size] lg:h-auto lg:min-h-0" data-testid="board-area">
           <div className="mx-auto flex items-stretch gap-3" style={{ width: 'min(calc(100cqw - 0.5rem), calc(100cqh - 3.2rem + 1.25rem + 0.75rem))' }}>
             <EvalBar score={topScore} turn={turn} orientation={s.orientation} label={t('evaluation')} />
             <div className="min-w-0 flex-1">
@@ -98,7 +98,7 @@ function AnalysisView() {
             </div>
           </div>
         </div>
-        <BottomPanel />
+        <div className="h-[220px] shrink-0 lg:h-auto"><BottomPanel /></div>
       </div>
       {view === 'train' ? <TrainPanel /> : view === 'review' ? <ReviewPanel /> : <EnginePanel />}
     </div>

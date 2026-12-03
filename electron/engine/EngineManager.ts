@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { validateFen } from '../../shared/chess/fen';
 import { parseBestMove, parseId, parseInfo, parseOption, toEngineLine, type UciOption } from '../../shared/uci/parse';
 import type { AnalysisRequest, AnalysisResult, AnalysisUpdate, EngineCapabilities, EngineLine, EngineStatus, StrengthApplied } from '../../shared/types';
-import { nullLogger, type Logger } from '../logger';
+import { nullLogger, type Logger } from '../../shared/nullLogger';
 import type { EngineTransport, SpawnSpec, TransportFactory } from './transport';
 
 export interface EngineLaunch {

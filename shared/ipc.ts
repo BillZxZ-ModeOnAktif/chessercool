@@ -36,6 +36,8 @@ export interface CvaApi {
   capture: {
     listSources(): Promise<CaptureSource[]>;
     grab(req: { sourceId: string; attested: boolean }): Promise<CaptureFrame>;
+    /** Browser build only: open the browser's own tab/window picker (needs a click) and return the chosen source. */
+    pick?(): Promise<CaptureSource | null>;
   };
   history: {
     list(): Promise<HistoryEntry[]>;

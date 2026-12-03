@@ -11,6 +11,11 @@ export async function ensureApi(): Promise<CvaApi> {
     installMockApi();
     return window.cva;
   }
+  if (import.meta.env.MODE === 'web') {
+    const { installWebApi } = await import('../web/webApi');
+    installWebApi();
+    return window.cva;
+  }
   throw new Error('The application bridge is missing. Please start Chess Vision AI from its installed shortcut.');
 }
 

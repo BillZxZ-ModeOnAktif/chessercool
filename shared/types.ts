@@ -198,4 +198,6 @@ export interface AppInfo {
   userDataDir: string;
   packaged: boolean;
   updaterConfigured: boolean;
+  /** True in the browser (Vercel) build: no installer, no updater, data in browser storage. */
+  web?: boolean;
 }

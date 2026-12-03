@@ -28,6 +28,10 @@ A Windows desktop chess **analysis** app: genuine **Stockfish 19** over UCI, a p
 
 Download `ChessVisionAI-Setup-x.x.x.exe` from the repository's **Releases** page and run it (Windows 10/11, no administrator rights needed). The wizard lets you accept the license, choose the install folder (default `%LOCALAPPDATA%\Programs\Chess Vision AI`) and starts the app when it finishes; Start Menu and Desktop shortcuts are created. Updates are installed from inside the app: **Settings → Application → Check for updates → Download → Restart and install** ([docs/UPDATES.md](docs/UPDATES.md)). Settings and history live in `%APPDATA%\Chess Vision AI` and survive updates **and uninstalling**. The installer is **not code-signed**, so Windows SmartScreen may warn you ([docs/CODE-SIGNING.md](docs/CODE-SIGNING.md)). Details: [docs/INSTALL.md](docs/INSTALL.md). Usage: [docs/USER-MANUAL.md](docs/USER-MANUAL.md). Problems: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
+## Website (Vercel)
+
+The app also runs in the browser, with Stockfish in WebAssembly and no server: see [docs/WEB.md](docs/WEB.md) (deploy settings, differences, fair-play limits).
+
 ## Build from source
 
 Requirements: Node.js 22.13+ and npm. Building the installer needs Windows (or a Windows CI runner).
