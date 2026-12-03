@@ -6,7 +6,10 @@ import { copyText, exportPgnFile } from '../lib/actions';
 import { startAlternatives } from '../lib/controller';
 import { useT } from '../lib/i18n';
 import { currentFen, useAppState, useDispatch } from '../lib/store';
+import { gameForReview } from '../lib/reviewRun';
+import { reviewStore, useStore } from '../lib/trainStore';
 import { Icon } from './Icon';
+import { CLASS_STYLE, MoveBadge } from './ReviewPanel';
 
 type Tab = 'moves' | 'variations' | 'position';
 
@@ -71,6 +74,8 @@ function MoveList() {
   const d = useDispatch();
   const t = useT();
   const tree = s.tree;
+  const rv = useStore(reviewStore);
+  const fresh = rv.key === gameForReview(tree).key;
   const ml = mainline(tree);
   if (ml.length === 0) return <div className="p-4 text-sm text-mute">{t('start_position')}</div>;
   const startTurn = tree.nodes[0].fen.split(' ')[1] === 'b' ? 'b' : 'w';
@@ -78,7 +83,7 @@ function MoveList() {
 
   const cell = (id: number, label: string) => (
     <button key={id} onClick={() => d({ type: 'goto', nodeId: id })} data-testid={`mv-${id}`}
-      className={`mono rounded px-1.5 py-0.5 text-left text-[13px] hover:bg-raise ${s.nodeId === id ? 'bg-accent/25 text-fg ring-1 ring-accent/50' : ''}`}>{label}</button>
+      className={`mono rounded px-1.5 py-0.5 text-left text-[13px] hover:bg-raise ${s.nodeId === id ? 'bg-accent/25 text-fg ring-1 ring-accent/50' : ''}`}>{label}{(() => { const r = fresh ? rv.reviews.find((x) => x.nodeId === id) : undefined; return r && !r.unevaluated ? <span className="ml-1 inline-block align-middle" title={CLASS_STYLE[r.cls].sym}><MoveBadge cls={r.cls} size={14} /></span> : null; })()}</button>
   );
 
   const rows: ReactElement[] = [];
