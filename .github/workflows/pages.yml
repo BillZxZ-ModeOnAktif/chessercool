@@ -1,0 +1,43 @@
+name: Website on GitHub Pages
+
+# Publishes the website build (same as the Vercel one) at https://<owner>.github.io/<repo>/ so it is online without any extra account.
+on:
+  push:
+    branches: [main]
+    paths: ['src/**', 'shared/**', 'electron/engine/**', 'resources/engine/**', 'vite.config.ts', 'index.html', 'package.json', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run build:web
+        env:
+          WEB_BASE: /${{ github.event.repository.name }}/
+      - run: test -s dist-web/engine/stockfish-19-lite-single.wasm
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist-web
+      - id: deployment
+        uses: actions/deploy-pages@v4

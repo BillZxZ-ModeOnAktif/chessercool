@@ -29,7 +29,7 @@ function webEngine(): Plugin {
 
 // The desktop renderer is loaded from file:// in production, hence the relative base. The website (mode `web`) is served from /.
 export default defineConfig(({ mode }) => ({
-  base: mode === 'web' ? '/' : './',
+  base: mode === 'web' ? (process.env.WEB_BASE ?? '/') : './',
   plugins: [
     react(), tailwindcss(),
     ...(mode === 'web' ? [webEngine(), { name: 'web-csp', transformIndexHtml: (html: string) => html.replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval';").replace("worker-src 'self' blob:;", "worker-src 'self' blob:; media-src 'self' blob:;") }] : []),
