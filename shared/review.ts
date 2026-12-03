@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js';
 import type { Color, PieceSymbol, Square } from 'chess.js';
 import { PIECE_VALUE, applyUci, hangingPieces } from './chess/position';
+import { isBookPosition, openingName } from './openings';
 import type { EngineLine, Score } from './types';
 
 /**
@@ -33,15 +34,29 @@ export function moveAccuracy(winLoss: number): number {
   return Math.max(0, Math.min(100, a));
 }
 
-export type MoveClass = 'best' | 'good' | 'inaccuracy' | 'mistake' | 'blunder';
+/**
+ * Chess.com-style move classes. The first six come from the *expected points* the move gives away (cut-offs published by
+ * Chess.com: Excellent <=0.02, Good <=0.05, Inaccuracy <=0.10, Mistake <=0.20, Blunder above). Brilliant, Great, Miss and Book use
+ * the rules Chess.com describes in words; their exact numeric thresholds are not published, so ours are documented approximations
+ * (see docs/RATINGS.md).
+ */
+export type MoveClass = 'brilliant' | 'great' | 'best' | 'excellent' | 'good' | 'book' | 'inaccuracy' | 'mistake' | 'miss' | 'blunder';
+export const MOVE_CLASSES: MoveClass[] = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder'];
+/** Classes that count as a weak move (practice positions, "mistakes" in summaries). */
+export const WEAK_CLASSES: MoveClass[] = ['inaccuracy', 'mistake', 'miss', 'blunder'];
 
-/** Thresholds on the win% given away (same cut-offs Lichess uses for its annotations). */
+/** Expected points (0..1) for the side the centipawn value is from. */
+export const expectedPoints = (cp: number): number => winPercent(cp) / 100;
+
+/** Point-loss classes. `winLoss` is in win% (= expected points × 100). */
 export function classifyLoss(winLoss: number, playedIsBest: boolean): MoveClass {
-  if (playedIsBest) return 'best';
-  if (winLoss >= 30) return 'blunder';
-  if (winLoss >= 20) return 'mistake';
-  if (winLoss >= 10) return 'inaccuracy';
-  return 'good';
+  if (playedIsBest || winLoss < 0.3) return 'best';
+  const loss = winLoss / 100;
+  if (loss <= 0.02) return 'excellent';
+  if (loss <= 0.05) return 'good';
+  if (loss <= 0.10) return 'inaccuracy';
+  if (loss <= 0.20) return 'mistake';
+  return 'blunder';
 }
 
 export type PieceKey = 'p' | 'n' | 'b' | 'r' | 'q' | 'k';
@@ -54,7 +69,11 @@ export type Fact =
   | { k: 'allowsCapture'; piece: PieceKey; reply: string }
   | { k: 'missedCapture'; piece: PieceKey; best: string }
   | { k: 'missedCheck'; best: string }
-  | { k: 'betterMove'; best: string };
+  | { k: 'betterMove'; best: string }
+  | { k: 'sacrifice'; piece: PieceKey }
+  | { k: 'onlyGoodMove'; gap: number }
+  | { k: 'missedWin' }
+  | { k: 'book'; name: string | null };
 
 export interface PositionEval {
   /** Lines of the deepest iteration, best first; scores are from the side to move's point of view. */
@@ -89,6 +108,9 @@ export interface MoveReview extends ReviewMoveInput {
   accuracy: number;
   cls: MoveClass;
   playedIsBest: boolean;
+  /** Expected points (0..1) of the mover before / after the move. */
+  expBefore: number;
+  expAfter: number;
   facts: Fact[];
   /** True when the review had no engine evaluation for this move (nothing is guessed). */
   unevaluated: boolean;
@@ -104,7 +126,7 @@ function sanOf(fen: string, uci: string | null | undefined): string | null {
 
 /** Collect the reasons a move was weak, using only the board and the engine's own best lines. */
 export function explainMove(m: ReviewMoveInput, before: PositionEval, afterScoreMover: Score | null, after: PositionEval | null, cls: MoveClass): Fact[] {
-  if (cls === 'best' || cls === 'good') return [];
+  if (cls === 'best' || cls === 'good' || cls === 'excellent' || cls === 'book' || cls === 'brilliant' || cls === 'great') return [];
   const facts: Fact[] = [];
   const top = before.lines[0];
   const bestSan = sanOf(m.fenBefore, top.uci) ?? top.uci;
@@ -137,6 +159,59 @@ export function explainMove(m: ReviewMoveInput, before: PositionEval, afterScore
   return facts.slice(0, 3);
 }
 
+
+/** Great move: the best move beats the second-best by at least this many expected points (the alternatives really are worse). */
+export const GREAT_GAP = 0.15;
+/** Brilliant: the sacrifice must cost at least this much material (pawns) once the shown exchange has finished. */
+const SAC_MIN = 2;
+
+function material(fen: string): { w: number; b: number } {
+  const chess = new Chess(fen, { skipValidation: true });
+  const t = { w: 0, b: 0 };
+  for (const row of chess.board()) for (const sq of row) if (sq) t[sq.color] += PIECE_VALUE[sq.type] ?? 0;
+  return t;
+}
+
+/** Expected points the best move gains over the second-best, or null when the engine gave one line only. */
+function onlyMoveGap(before: PositionEval): number | null {
+  if (before.lines.length < 2) return null;
+  return expectedPoints(scoreToCp(before.lines[0].score)) - expectedPoints(scoreToCp(before.lines[1].score));
+}
+
+/** Chess.com does not call an obvious recapture "great". */
+function isRecapture(m: ReviewMoveInput, prev: MoveReview | undefined): boolean {
+  if (!prev) return false;
+  const mine = applyUci(m.fenBefore, m.uci);
+  const theirs = applyUci(prev.fenBefore, prev.uci);
+  return !!(mine?.captured && theirs?.captured && mine.to === theirs.to);
+}
+
+/**
+ * Brilliant = a good piece sacrifice: the move is best or nearly best (<= 0.02 expected points lost), the mover is not already
+ * winning without it (the second-best move is not already winning outright) and not worse afterwards, and the engine's own continuation leaves the mover at least `SAC_MIN` pawns of
+ * material down with a piece (not just pawns) captured. Returns the piece given up, or null.
+ */
+function brilliantSacrifice(m: ReviewMoveInput, before: PositionEval, after: PositionEval | null, expBefore: number, expAfter: number): PieceKey | null {
+  if (!after || expBefore - expAfter > 0.02 || expAfter < 0.45) return null;
+  // "Already completely winning without finding it": the second-best move wins just as surely, so nothing special was found.
+  const alt = before.lines[1];
+  if (alt && expectedPoints(scoreToCp(alt.score)) >= 0.9) return null;
+  const pv = after.lines[0].pv;
+  const n = Math.min(4, pv.length - (pv.length % 2));
+  if (n < 2) return null;
+  let cur = m.fenAfter;
+  let lost: PieceKey | null = null;
+  for (let i = 0; i < n; i++) {
+    const info = applyUci(cur, pv[i]);
+    if (!info) return null;
+    if (i % 2 === 0 && info.captured && pk(info.captured) && info.captured !== 'p') lost = lost ?? pk(info.captured);
+    cur = info.fenAfter;
+  }
+  if (!lost) return null;
+  const mat = (fen: string) => { const t = material(fen); return m.color === 'w' ? t.w - t.b : t.b - t.w; };
+  return mat(cur) - mat(m.fenBefore) <= -SAC_MIN ? lost : null;
+}
+
 /**
  * Review a game.
  * `evals[i]` is the engine evaluation of the position after `i` plies (evals[0] = start), or null for positions with no engine
@@ -149,7 +224,7 @@ export function reviewGame(moves: ReviewMoveInput[], evals: Array<PositionEval |
     const after = evals[idx + 1] ?? null;
     const base = { ...m, ply: idx + 1, bestUci: before?.lines[0]?.uci ?? null, bestSan: sanOf(m.fenBefore, before?.lines[0]?.uci), facts: [] as Fact[] };
     if (!before) {
-      out.push({ ...base, evalBefore: null, evalAfter: null, winLoss: 0, cpLoss: 0, accuracy: 100, cls: 'good', playedIsBest: false, unevaluated: true });
+      out.push({ ...base, evalBefore: null, evalAfter: null, winLoss: 0, cpLoss: 0, accuracy: 100, cls: 'good', playedIsBest: false, expBefore: 0.5, expAfter: 0.5, unevaluated: true });
       return;
     }
     const beforeMover = before.lines[0].score;
@@ -162,20 +237,41 @@ export function reviewGame(moves: ReviewMoveInput[], evals: Array<PositionEval |
     else if (after) afterMover = negate(after.lines[0].score);
     else if (new Chess(m.fenAfter, { skipValidation: true }).isDraw() || new Chess(m.fenAfter, { skipValidation: true }).isStalemate()) afterMover = { kind: 'cp', value: 0 };
     if (!afterMover) {
-      out.push({ ...base, evalBefore: whitePov(beforeMover, m.color), evalAfter: null, winLoss: 0, cpLoss: 0, accuracy: 100, cls: 'good', playedIsBest: false, unevaluated: true });
+      out.push({ ...base, evalBefore: whitePov(beforeMover, m.color), evalAfter: null, winLoss: 0, cpLoss: 0, accuracy: 100, cls: 'good', playedIsBest: false, expBefore: 0.5, expAfter: 0.5, unevaluated: true });
       return;
     }
     const playedIsBest = m.uci === before.lines[0].uci;
     const cpBefore = scoreToCp(beforeMover);
     const cpAfter = scoreToCp(afterMover);
+    const expBefore = expectedPoints(cpBefore);
+    const expAfter = expectedPoints(cpAfter);
     const winLoss = playedIsBest ? 0 : Math.max(0, winPercent(cpBefore) - winPercent(cpAfter));
-    const cls = classifyLoss(winLoss, playedIsBest);
+    let cls = classifyLoss(winLoss, playedIsBest);
+    const prev = out[idx - 1];
+    const facts: Fact[] = [];
+
+    // Theory moves are "book" unless the engine says the move really costs something (the database also contains named bad lines, e.g. the Fool's Mate).
+    if (winLoss <= 10 && isBookPosition(m.fenAfter)) {
+      cls = 'book';
+      facts.push({ k: 'book', name: openingName(m.fenAfter) });
+    } else if (cls === 'best' || cls === 'excellent') {
+      const sac = brilliantSacrifice(m, before, after, expBefore, expAfter);
+      if (sac) { cls = 'brilliant'; facts.push({ k: 'sacrifice', piece: sac }); }
+      else {
+        const gap = onlyMoveGap(before);
+        if (gap !== null && gap >= GREAT_GAP && expAfter >= 0.4 && !isRecapture(m, prev) && !applyUci(m.fenBefore, m.uci)?.isMate) { cls = 'great'; facts.push({ k: 'onlyGoodMove', gap }); }
+      }
+    } else if ((cls === 'inaccuracy' || cls === 'mistake') && prev && !prev.unevaluated && prev.winLoss >= 10 && expBefore >= 0.65 && expAfter < 0.6) {
+      cls = 'miss';
+    }
+    if (cls === 'miss') facts.push({ k: 'missedWin' });
     out.push({
       ...base,
       evalBefore: whitePov(beforeMover, m.color),
       evalAfter: whitePov(afterMover, m.color),
       winLoss, cpLoss: playedIsBest ? 0 : Math.max(0, cpBefore - cpAfter), accuracy: moveAccuracy(winLoss), cls, playedIsBest,
-      facts: explainMove(m, before, afterMover, after, cls),
+      expBefore, expAfter,
+      facts: facts.length && cls !== 'miss' ? facts : [...facts, ...explainMove(m, before, afterMover, after, cls)].slice(0, 3),
       unevaluated: false,
     });
   });
@@ -186,7 +282,7 @@ export interface SideSummary { moves: number; accuracy: number | null; counts: R
 
 export function summarize(reviews: MoveReview[], color: 'w' | 'b'): SideSummary {
   const mine = reviews.filter((r) => r.color === color && !r.unevaluated);
-  const counts: Record<MoveClass, number> = { best: 0, good: 0, inaccuracy: 0, mistake: 0, blunder: 0 };
+  const counts = Object.fromEntries(MOVE_CLASSES.map((c) => [c, 0])) as Record<MoveClass, number>;
   for (const r of mine) counts[r.cls]++;
   const n = mine.length;
   return {
@@ -218,7 +314,7 @@ export function practiceFrom(moves: ReviewMoveInput[], reviews: MoveReview[], ev
   const out: PracticePosition[] = [];
   reviews.forEach((r, i) => {
     if (r.unevaluated || !r.bestUci || !r.bestSan) return;
-    if (r.cls !== 'mistake' && r.cls !== 'blunder' && r.cls !== 'inaccuracy') return;
+    if (!WEAK_CLASSES.includes(r.cls)) return;
     if (color && r.color !== color) return;
     const ev = evals[i];
     if (!ev) return;

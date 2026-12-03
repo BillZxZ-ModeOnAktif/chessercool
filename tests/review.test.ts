@@ -45,12 +45,16 @@ describe('win%, accuracy and classification', () => {
     expect(moveAccuracy(10)).toBeGreaterThan(moveAccuracy(30));
     expect(moveAccuracy(100)).toBe(0);
   });
-  it('classifies by win% lost, with the engine move always "best"', () => {
+  it('classifies by expected points lost with Chess.com\'s published cut-offs (0.02 / 0.05 / 0.10 / 0.20)', () => {
     expect(classifyLoss(0, true)).toBe('best');
-    expect(classifyLoss(9.9, false)).toBe('good');
+    expect(classifyLoss(2, false)).toBe('excellent');
+    expect(classifyLoss(2.1, false)).toBe('good');
+    expect(classifyLoss(5, false)).toBe('good');
+    expect(classifyLoss(5.1, false)).toBe('inaccuracy');
     expect(classifyLoss(10, false)).toBe('inaccuracy');
+    expect(classifyLoss(10.1, false)).toBe('mistake');
     expect(classifyLoss(20, false)).toBe('mistake');
-    expect(classifyLoss(30, false)).toBe('blunder');
+    expect(classifyLoss(20.1, false)).toBe('blunder');
     expect(classifyLoss(50, true)).toBe('best');
   });
   it('caps mate scores', () => {
@@ -70,8 +74,9 @@ describe('reviewGame', () => {
     ];
     const r = reviewGame(moves, evals);
     expect(r).toHaveLength(2);
-    expect(r[0]).toMatchObject({ cls: 'best', playedIsBest: true, cpLoss: 0, bestSan: 'e4' });
-    expect(r[1].cls).toBe('best');
+    expect(r[0]).toMatchObject({ cls: 'book', playedIsBest: true, cpLoss: 0, bestSan: 'e4' });
+    expect(r[0].facts[0]).toMatchObject({ k: 'book' });
+    expect(r[1].cls).toBe('book');
     expect(summarize(r, 'w').accuracy).toBeCloseTo(100, 0);
   });
 
@@ -152,5 +157,60 @@ describe('tacticsFor', () => {
     const only = tacticsFor(START_FEN, [line(['e2e4'], cp(50), 1), line(['a2a3'], cp(-300), 2)]);
     expect(only).toEqual(expect.arrayContaining([{ k: 'onlyMove', san: 'e4' }]));
     expect(tacticsFor(START_FEN, [])).toEqual([]);
+  });
+});
+
+describe('Chess.com-style special classes', () => {
+  const KK = '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1'; // not in any opening book
+  it('book: theory moves from the Lichess opening database, with the opening name', () => {
+    const r = reviewGame(movesFrom(['e2e4', 'c7c5', 'g1f3']), [ev(['e2e4', cp(30)]), ev(['c7c5', cp(-30)]), ev(['g1f3', cp(30)]), null]);
+    expect(r.map((x) => x.cls)).toEqual(['book', 'book', 'book']);
+    const f = r[1].facts[0];
+    expect(f).toMatchObject({ k: 'book' });
+    expect((f as { name: string | null }).name).toMatch(/Sicilian/);
+  });
+  it('a non-theory move is not book', () => {
+    const r = reviewGame(movesFrom(['e2e4'], KK), [ev(['e2e4', cp(30)]), null]);
+    expect(r[0].cls).toBe('best');
+  });
+  it('brilliant: a best move that gives up a rook the engine does not win back', () => {
+    const fen = 'r5k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1';
+    const moves = movesFrom(['d1d8'], fen);
+    const before: PositionEval = { depth: 14, lines: [{ uci: 'd1d8', score: cp(80), pv: ['d1d8'] }] };
+    const after: PositionEval = { depth: 14, lines: [{ uci: 'a8d8', score: cp(-80), pv: ['a8d8', 'g1f1'] }] };
+    const r = reviewGame(moves, [before, after]);
+    expect(r[0].cls).toBe('brilliant');
+    expect(r[0].facts[0]).toMatchObject({ k: 'sacrifice', piece: 'r' });
+  });
+  it('a sacrifice that is not the best move is not brilliant, and a sacrifice into a lost position neither', () => {
+    const fen = 'r5k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1';
+    const moves = movesFrom(['d1d8'], fen);
+    const worse: PositionEval = { depth: 14, lines: [{ uci: 'g1f1', score: cp(300), pv: ['g1f1'] }, { uci: 'd1d8', score: cp(-300), pv: ['d1d8'] }] };
+    const after: PositionEval = { depth: 14, lines: [{ uci: 'a8d8', score: cp(300), pv: ['a8d8', 'g1f1'] }] };
+    expect(reviewGame(moves, [worse, after])[0].cls).toBe('blunder');
+  });
+  it('great: the only good move, when every alternative gives away a lot', () => {
+    const r = reviewGame(movesFrom(['e2e4'], KK), [ev(['e2e4', cp(200)], ['e1d1', cp(-100)]), null]);
+    expect(r[0].cls).toBe('great');
+    expect(r[0].facts[0]).toMatchObject({ k: 'onlyGoodMove' });
+  });
+  it('not great when the alternative is about as good', () => {
+    const r = reviewGame(movesFrom(['e2e4'], KK), [ev(['e2e4', cp(200)], ['e1d1', cp(190)]), null]);
+    expect(r[0].cls).toBe('best');
+  });
+  it('miss: failing to punish an opponent error', () => {
+    const moves = movesFrom(['e2e4', 'e8e7'], KK);
+    const evals: Array<PositionEval | null> = [
+      ev(['e1d1', cp(0)], ['e2e4', cp(-300)]),    // White errs (-300 for White)
+      ev(['e8d7', cp(300)], ['e8e7', cp(80)]),    // Black was winning (+300) but plays a move worth only +80
+      null,
+    ];
+    const r = reviewGame(moves, evals);
+    expect(r[0].cls).toBe('blunder');
+    expect(r[1].cls).toBe('miss');
+  });
+  it('summaries count every class', () => {
+    const r = reviewGame(movesFrom(['e2e4'], KK), [ev(['e2e4', cp(30)]), null]);
+    expect(Object.keys(summarize(r, 'w').counts).sort()).toEqual(['best', 'blunder', 'book', 'brilliant', 'excellent', 'good', 'great', 'inaccuracy', 'miss', 'mistake']);
   });
 });

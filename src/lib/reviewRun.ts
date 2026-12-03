@@ -70,5 +70,9 @@ export function factText(f: Fact, t: TFn): string {
     case 'missedCapture': return t('fact_missedCapture', { piece: piece(f.piece), best: f.best });
     case 'missedCheck': return t('fact_missedCheck', { best: f.best });
     case 'betterMove': return t('fact_betterMove', { best: f.best });
+    case 'sacrifice': return t('fact_sacrifice', { piece: piece(f.piece) });
+    case 'onlyGoodMove': return t('fact_onlyGoodMove', { pct: Math.round(f.gap * 100) });
+    case 'missedWin': return t('fact_missedWin');
+    case 'book': return f.name ? t('fact_book', { name: f.name }) : t('fact_bookPlain');
   }
 }

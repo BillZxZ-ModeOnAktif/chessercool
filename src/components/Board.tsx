@@ -7,7 +7,7 @@ import { checkSquare, legalDests, materialInfo } from '../../shared/chess/positi
 import { scoreToBar } from '../../shared/uci/parse';
 import type { Score } from '../../shared/types';
 import type { OverlaySettings } from '../../shared/types';
-import { Overlay, type ArrowSpec, type SquareSpec } from './Overlay';
+import { Overlay, type ArrowSpec, type BadgeSpec, type SquareSpec } from './Overlay';
 import { useT } from '../lib/i18n';
 
 export interface BoardProps {
@@ -18,6 +18,7 @@ export interface BoardProps {
   boardTheme: string;
   arrows: ArrowSpec[];
   squares: SquareSpec[];
+  badges?: BadgeSpec[];
   interactive: boolean;
   /** Let only this side move (training: you cannot move the engine's pieces). */
   movableColor?: 'white' | 'black';
@@ -76,7 +77,7 @@ export const Board = memo(function Board(p: BoardProps) {
   return (
     <div className={`board-wrap theme-${p.boardTheme}`} data-testid="board">
       <div ref={el} className="cg-wrap" />
-      <Overlay arrows={p.arrows} squares={p.squares} orientation={p.orientation} />
+      <Overlay arrows={p.arrows} squares={p.squares} badges={p.badges} orientation={p.orientation} />
       {promo && (
         <PromotionPicker
           color={promo.color}

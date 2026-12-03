@@ -1,15 +1,25 @@
 import { useEffect, useMemo } from 'react';
-import { gradePractice, summarize, type MoveClass, type MoveReview } from '../../shared/review';
+import { gradePractice, MOVE_CLASSES, summarize, type MoveClass, type MoveReview } from '../../shared/review';
 import { cancelReview, factText, fmtEval, gameForReview, runReview } from '../lib/reviewRun';
 import { useT } from '../lib/i18n';
 import { useAppState, useDispatch } from '../lib/store';
 import { reviewStore, useStore } from '../lib/trainStore';
 import { Icon } from './Icon';
 
-export const CLASS_TONE: Record<MoveClass, string> = {
-  best: 'text-good', good: 'text-mute', inaccuracy: 'text-warn', mistake: 'text-warn', blunder: 'text-bad',
+/** Chess.com-like badge colours and symbols. */
+export const CLASS_STYLE: Record<MoveClass, { color: string; sym: string }> = {
+  brilliant: { color: '#1baca6', sym: '!!' }, great: { color: '#5c8bb0', sym: '!' }, best: { color: '#81b64c', sym: '★' },
+  excellent: { color: '#96bc4b', sym: '👍' }, good: { color: '#a3b18a', sym: '✓' }, book: { color: '#a88865', sym: '📖' },
+  inaccuracy: { color: '#f7c631', sym: '?!' }, mistake: { color: '#e58f2a', sym: '?' }, miss: { color: '#ff7769', sym: '✗' }, blunder: { color: '#ca3431', sym: '??' },
 };
-const CLASS_DOT: Record<MoveClass, string> = { best: 'bg-good', good: 'bg-faint', inaccuracy: 'bg-warn', mistake: 'bg-warn', blunder: 'bg-bad' };
+const CLASS_TONE_STYLE = (c: MoveClass) => ({ color: CLASS_STYLE[c].color });
+export const CLASS_TONE: Record<MoveClass, string> = Object.fromEntries(MOVE_CLASSES.map((c) => [c, ''])) as Record<MoveClass, string>;
+
+export function MoveBadge({ cls, size = 18 }: { cls: MoveClass; size?: number }) {
+  const st = CLASS_STYLE[cls];
+  return <span className="inline-grid shrink-0 place-items-center rounded-full font-bold leading-none text-white" data-testid={`badge-${cls}`}
+    style={{ background: st.color, width: size, height: size, fontSize: size * 0.5 }} aria-hidden="true">{st.sym}</span>;
+}
 
 /** Right-hand panel of the "Game review" screen. */
 export function ReviewPanel() {
@@ -79,9 +89,9 @@ export function ReviewPanel() {
               <div key={k} className="rounded-lg bg-panel2 p-3">
                 <div className="text-[10px] uppercase tracking-wide text-faint">{label} · {t('review_accuracy')}</div>
                 <div className="mono text-xl font-semibold" data-testid={`acc-${k}`}>{sm.accuracy === null ? 'n/a' : `${sm.accuracy.toFixed(1)}%`}</div>
-                <div className="mt-1 flex flex-wrap gap-x-2 text-[11px]">
-                  {(['best', 'good', 'inaccuracy', 'mistake', 'blunder'] as const).map((c) => (
-                    <span key={c} className={CLASS_TONE[c]}>{sm.counts[c]} {t(`cls_${c}` as never)}</span>
+                <div className="mt-2 grid grid-cols-1 gap-y-0.5 text-[11px]">
+                  {MOVE_CLASSES.filter((c) => c !== 'book' || sm.counts.book > 0).map((c) => (
+                    <span key={c} className="flex items-center gap-1.5" data-testid={`count-${k}-${c}`}><MoveBadge cls={c} size={14} /><span className="text-mute">{t(`cls_${c}` as never)}</span><span className="mono ml-auto">{sm.counts[c]}</span></span>
                   ))}
                 </div>
               </div>
@@ -94,14 +104,14 @@ export function ReviewPanel() {
 
           <div>
             <div className="mb-1 text-[10px] uppercase tracking-wide text-faint">{t('review_moves')}</div>
-            <ul className="max-h-48 space-y-0.5 overflow-auto" data-testid="review-list">
+            <ul className="max-h-64 space-y-0.5 overflow-auto" data-testid="review-list">
               {rv.reviews.map((r) => (
                 <li key={r.nodeId}>
                   <button className={`flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs ${r.nodeId === s.nodeId ? 'bg-accent/15' : 'hover:bg-raise'}`} onClick={() => d({ type: 'goto', nodeId: r.nodeId })}>
                     <span className="mono w-10 text-faint">{r.moveNumber}{r.color === 'w' ? '.' : '…'}</span>
                     <span className="mono w-16">{r.san}</span>
-                    <span className={`inline-block h-2 w-2 rounded-full ${r.unevaluated ? 'bg-line' : CLASS_DOT[r.cls]}`} />
-                    <span className={r.unevaluated ? 'text-faint' : CLASS_TONE[r.cls]}>{r.unevaluated ? 'n/a' : t(`cls_${r.cls}` as never)}</span>
+                    {r.unevaluated ? <span className="inline-block h-4 w-4 rounded-full bg-line" /> : <MoveBadge cls={r.cls} size={16} />}
+                    <span style={r.unevaluated ? undefined : CLASS_TONE_STYLE(r.cls)} className={r.unevaluated ? 'text-faint' : ''}>{r.unevaluated ? 'n/a' : t(`cls_${r.cls}` as never)}</span>
                     <span className="mono ml-auto text-faint">{fmtEval(r.evalAfter)}</span>
                   </button>
                 </li>
@@ -115,7 +125,7 @@ export function ReviewPanel() {
             <ul className="space-y-1">
               {rv.practice.slice(0, 8).map((p) => (
                 <li key={p.id} className="flex items-center gap-2 text-xs">
-                  <span className={`inline-block h-2 w-2 rounded-full ${CLASS_DOT[p.cls]}`} />
+                  <MoveBadge cls={p.cls} size={14} />
                   <span className="mono">{p.moveNumber}{p.color === 'w' ? '.' : '…'} {p.playedSan}</span>
                   <span className="text-faint">{t(`cls_${p.cls}` as never)}</span>
                   <button className="btn btn-ghost ml-auto !py-0.5 text-xs" onClick={() => startDrill(p.id)} data-testid="practice-try">{t('practice_try')}</button>
@@ -150,7 +160,7 @@ function MoveCard({ r }: { r: MoveReview }) {
     <div className="rounded-lg bg-panel2 p-3 text-xs" data-testid="move-card">
       <div className="flex items-center gap-2">
         <span className="mono font-semibold">{r.moveNumber}{r.color === 'w' ? '.' : '…'} {r.san}</span>
-        {r.unevaluated ? <span className="text-faint">n/a</span> : <span className={`font-medium ${CLASS_TONE[r.cls]}`}>{t(`cls_${r.cls}` as never)}</span>}
+        {r.unevaluated ? <span className="text-faint">n/a</span> : <><MoveBadge cls={r.cls} /><span className="font-medium" style={CLASS_TONE_STYLE(r.cls)}>{t(`cls_${r.cls}` as never)}</span></>}
         {!r.unevaluated && <span className="mono ml-auto text-faint">{r.accuracy.toFixed(0)}%</span>}
       </div>
       {!r.unevaluated && <p className="mt-1 text-mute">{t('fact_eval', { before: fmtEval(r.evalBefore), after: fmtEval(r.evalAfter) })}</p>}

@@ -2,6 +2,8 @@ import type { OverlaySettings } from '../../shared/types';
 
 export interface ArrowSpec { from: string; to: string; color: string; opacity: number; width: number; dashed?: boolean; label?: string }
 export interface SquareSpec { square: string; color: string; opacity: number }
+/** Move-quality badge drawn on the top-right corner of a square (Chess.com style). */
+export interface BadgeSpec { square: string; color: string; sym: string }
 
 function center(sq: string, orientation: 'white' | 'black'): [number, number] {
   const f = sq.charCodeAt(0) - 97, r = Number(sq[1]);
@@ -23,7 +25,7 @@ export function arrowPath(from: [number, number], to: [number, number], w: numbe
 }
 
 /** Vector layer above the board: highlighted squares and move arrows. Purely visual (pointer-events: none). */
-export function Overlay({ arrows, squares, orientation }: { arrows: ArrowSpec[]; squares: SquareSpec[]; orientation: 'white' | 'black' }) {
+export function Overlay({ arrows, squares, orientation, badges = [] }: { arrows: ArrowSpec[]; squares: SquareSpec[]; orientation: 'white' | 'black'; badges?: BadgeSpec[] }) {
   return (
     <svg className="pointer-events-none absolute inset-0 z-[3]" viewBox="0 0 8 8" preserveAspectRatio="none" aria-hidden="true" data-testid="overlay">
       {squares.map((s) => {
@@ -37,6 +39,15 @@ export function Overlay({ arrows, squares, orientation }: { arrows: ArrowSpec[];
           strokeDasharray={a.dashed ? '0.14 0.1' : undefined} opacity={a.opacity} strokeLinejoin="round"
         />
       ))}
+      {badges.map((b) => {
+        const [cx, cy] = center(b.square, orientation);
+        return (
+          <g key={`badge${b.square}`} data-testid="move-badge">
+            <circle cx={cx + 0.34} cy={cy - 0.34} r={0.2} fill={b.color} stroke="rgba(0,0,0,.35)" strokeWidth={0.02} />
+            <text x={cx + 0.34} y={cy - 0.34} textAnchor="middle" dominantBaseline="central" fontSize={b.sym.length > 1 ? 0.2 : 0.26} fontWeight={700} fill="#fff" fontFamily="system-ui, sans-serif">{b.sym}</text>
+          </g>
+        );
+      })}
     </svg>
   );
 }

@@ -15,7 +15,7 @@ import { PhotoDialog } from './components/dialogs/PhotoDialog';
 import { CapturePanel } from './components/dialogs/CapturePanel';
 import { Icon } from './components/Icon';
 import { TrainPanel } from './components/TrainPanel';
-import { ReviewPanel } from './components/ReviewPanel';
+import { CLASS_STYLE, ReviewPanel } from './components/ReviewPanel';
 import { trainStore, reviewStore, useStore } from './lib/trainStore';
 import { mainline } from '../shared/chess/tree';
 import { isTerminal } from './lib/controller';
@@ -69,6 +69,12 @@ function AnalysisView() {
   const lastMove = node.uci ? { from: node.uci.slice(0, 2), to: node.uci.slice(2, 4) } : null;
   const topSide: 'w' | 'b' = s.orientation === 'white' ? 'b' : 'w';
   const terminal = isTerminal(fen);
+  // Chess.com-style badge on the destination square of the move being viewed, once a review has been run for this game.
+  const badges = useMemo(() => {
+    if (view !== 'review' || !node.uci) return [];
+    const r = rv.reviews.find((x) => x.nodeId === s.nodeId);
+    return r && !r.unevaluated ? [{ square: node.uci.slice(2, 4), color: CLASS_STYLE[r.cls].color, sym: CLASS_STYLE[r.cls].sym }] : [];
+  }, [view, node.uci, rv.reviews, s.nodeId]);
 
   return (
     <div className="grid min-h-0 flex-1 auto-rows-max grid-cols-[minmax(0,1fr)] gap-3 overflow-auto p-2 lg:grid-cols-[minmax(0,1fr)_380px] lg:auto-rows-auto lg:grid-rows-[auto_minmax(0,1fr)] lg:gap-4 lg:overflow-visible lg:p-4">
@@ -94,6 +100,7 @@ function AnalysisView() {
               <CapturedRow fen={fen} side={topSide} show={o.showCaptured} />
               <Board fen={fen} orientation={s.orientation} lastMove={lastMove} overlay={o} boardTheme={s.settings!.ui.boardTheme}
                 arrows={view === 'analysis' && (o.showArrows || o.showThreats) ? overlay.arrows : []} squares={view === 'analysis' ? overlay.squares : []}
+                badges={badges}
                 interactive={view !== 'train' || (tr.playing && !terminal)} movableColor={view === 'train' ? tr.side : undefined}
                 onMove={(from, to, promotion) => d({ type: 'playMove', from, to, promotion })} />
               <CapturedRow fen={fen} side={topSide === 'w' ? 'b' : 'w'} show={o.showCaptured} />

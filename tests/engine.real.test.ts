@@ -134,4 +134,30 @@ d('real Stockfish 19 via UCI', () => {
     expect(summarize(review, 'b').accuracy).toBeGreaterThan(90);
     expect(summarize(review, 'w').accuracy).toBeLessThan(summarize(review, 'b').accuracy!);
   }, 240_000);
+  it('reviews the Opera Game: opening moves are book and Morphy\'s queen sacrifice 16.Qb8+ is Brilliant', async () => {
+    const { candidates } = await resolveLaunchCandidates({ engineDir, nodeExecutable: process.execPath, preferLite: true });
+    const m = new EngineManager({ factory: processTransportFactory });
+    await m.start(candidates[0]);
+    const sans = 'e4 e5 Nf3 d6 d4 Bg4 dxe5 Bxf3 Qxf3 dxe5 Bc4 Nf6 Qb3 Qe7 Nc3 c6 Bg5 b5 Nxb5 cxb5 Bxb5+ Nbd7 O-O-O Rd8 Rxd7 Rxd7 Rd1 Qe6 Bxd7+ Nxd7 Qb8+ Nxb8 Rd8#'.split(' ');
+    const c = new Chess();
+    const moves = [] as Array<{ nodeId: number; san: string; uci: string; color: 'w' | 'b'; moveNumber: number; fenBefore: string; fenAfter: string }>;
+    for (const [i, san] of sans.entries()) {
+      const fenBefore = c.fen();
+      const mv = c.move(san);
+      moves.push({ nodeId: i + 1, san: mv.san, uci: mv.from + mv.to + (mv.promotion ?? ''), color: mv.color, moveNumber: Math.floor(i / 2) + 1, fenBefore, fenAfter: c.fen() });
+    }
+    const fens = [moves[0].fenBefore, ...moves.map((x) => x.fenAfter)];
+    const evals: Array<PositionEval | null> = [];
+    for (const [i, fen] of fens.entries()) {
+      if (i === fens.length - 1) { evals.push(null); continue; }
+      const r = await run(m, { fen, depth: 12, multiPv: 3 });
+      evals.push(evalFromLines(r.lines, r.depth));
+    }
+    m.dispose();
+    const review = reviewGame(moves, evals);
+    expect(review.slice(0, 3).map((r) => r.cls)).toEqual(['book', 'book', 'book']);
+    const qb8 = review.find((r) => r.san === 'Qb8+')!;
+    expect(qb8.cls, JSON.stringify(qb8)).toBe('brilliant');
+    expect(review.find((r) => r.san === 'Rd8#')!.cls).not.toBe('great'); // the mating move is merely best
+  }, 300_000);
 });
