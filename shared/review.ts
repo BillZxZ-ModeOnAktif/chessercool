@@ -251,7 +251,7 @@ export function reviewGame(moves: ReviewMoveInput[], evals: Array<PositionEval |
     const facts: Fact[] = [];
 
     // Theory moves are "book" unless the engine says the move really costs something (the database also contains named bad lines, e.g. the Fool's Mate).
-    if (winLoss <= 10 && isBookPosition(m.fenAfter)) {
+    if (winLoss <= 10 && !info?.isMate && isBookPosition(m.fenAfter)) {
       cls = 'book';
       facts.push({ k: 'book', name: openingName(m.fenAfter) });
     } else if (cls === 'best' || cls === 'excellent') {
