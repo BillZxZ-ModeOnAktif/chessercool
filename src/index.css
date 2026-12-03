@@ -88,3 +88,10 @@ button { font: inherit; }
 .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 input[type="range"] { accent-color: var(--c-accent); }
 input[type="checkbox"] { accent-color: var(--c-accent); width: 15px; height: 15px; }
+
+/* Game Review: stats rise in one after another, bars grow from zero (disabled for people who ask for reduced motion). */
+@keyframes rise-in { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: none } }
+.rise-in { animation: rise-in .45s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes grow-x { from { transform: scaleX(0) } to { transform: scaleX(1) } }
+.grow-x { transform-origin: left; animation: grow-x .8s cubic-bezier(.2,.8,.2,1) both; }
+@media (prefers-reduced-motion: reduce) { .rise-in, .grow-x { animation: none; } }

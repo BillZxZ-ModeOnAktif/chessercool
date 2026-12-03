@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Chess } from 'chess.js';
 import { START_FEN } from '../shared/chess/fen';
 import { TRAINING_PRESETS, presetById, strengthFor } from '../shared/training';
-import { classifyLoss, gradePractice, moveAccuracy, practiceFrom, reviewGame, scoreToCp, summarize, tacticsFor, winPercent, type PositionEval, type ReviewMoveInput } from '../shared/review';
+import { estimateRating, lineToSan, classifyLoss, gradePractice, moveAccuracy, practiceFrom, reviewGame, scoreToCp, summarize, tacticsFor, winPercent, type PositionEval, type ReviewMoveInput } from '../shared/review';
 import type { EngineLine, Score } from '../shared/types';
 
 /** Pure maths and fact-finding. The evaluations below are hand-written inputs, not engine output; real-engine checks live in engine.real.test.ts. */
@@ -212,5 +212,53 @@ describe('Chess.com-style special classes', () => {
   it('summaries count every class', () => {
     const r = reviewGame(movesFrom(['e2e4'], KK), [ev(['e2e4', cp(30)]), null]);
     expect(Object.keys(summarize(r, 'w').counts).sort()).toEqual(['best', 'blunder', 'book', 'brilliant', 'excellent', 'good', 'great', 'inaccuracy', 'miss', 'mistake']);
+  });
+});
+
+describe('rating estimate, best line and totals', () => {
+  it('estimateRating falls as the average centipawn loss rises, is bounded and never NaN', () => {
+    const r = (a: number) => estimateRating(a, 30)!.elo;
+    expect(r(10)).toBeGreaterThan(r(40));
+    expect(r(40)).toBeGreaterThan(r(120));
+    expect(r(0)).toBeLessThanOrEqual(3200);
+    expect(r(100000)).toBeGreaterThanOrEqual(100);
+    expect(Number.isFinite(r(55))).toBe(true);
+  });
+  it('estimateRating refuses tiny samples and labels short games as unreliable, with a wider range', () => {
+    expect(estimateRating(30, 3)).toBeNull();
+    expect(estimateRating(null, 40)).toBeNull();
+    expect(estimateRating(Number.NaN, 40)).toBeNull();
+    const short = estimateRating(30, 6)!, long = estimateRating(30, 40)!;
+    expect(short.reliable).toBe(false); expect(long.reliable).toBe(true);
+    expect(short.high - short.low).toBeGreaterThan(long.high - long.low);
+    expect(long.low).toBeLessThan(long.elo); expect(long.high).toBeGreaterThan(long.elo);
+  });
+  it('is not just accuracy times a constant: equal accuracy with different centipawn loss gives different ratings', () => {
+    expect(estimateRating(20, 30)!.elo).not.toBe(estimateRating(80, 30)!.elo);
+  });
+  it('lineToSan converts a UCI line to SAN and stops at the first illegal move', () => {
+    expect(lineToSan(START_FEN, ['e2e4', 'e7e5', 'g1f3'], 6)).toEqual(['e4', 'e5', 'Nf3']);
+    expect(lineToSan(START_FEN, ['e2e4', 'e2e4', 'g1f3'], 6)).toEqual(['e4']);
+    expect(lineToSan(START_FEN, ['e2e4', 'e7e5', 'g1f3'], 2)).toEqual(['e4', 'e5']);
+  });
+  it('reviewGame carries the engine line, expected points and finite accuracy for every move', () => {
+    const KK = '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1';
+    const moves = movesFrom(['e2e4', 'e8e7', 'e1d2', 'e7d6'], KK);
+    const evals: Array<PositionEval | null> = [
+      { depth: 10, lines: [{ uci: 'e2e4', score: cp(20), pv: ['e2e4', 'e8e7', 'e1d2'] }] },
+      ev(['e8e7', cp(-20)]), ev(['e1d2', cp(20)]), ev(['e7d6', cp(-20)]), null,
+    ];
+    const r = reviewGame(moves, evals);
+    expect(r).toHaveLength(4);
+    expect(r[0].bestLine).toEqual(['e4', 'Ke7', 'Kd2']);
+    for (const x of r) { expect(Number.isFinite(x.accuracy)).toBe(true); expect(x.expAfter).toBeGreaterThanOrEqual(0); expect(x.expAfter).toBeLessThanOrEqual(1); }
+    const sw = summarize(r, 'w'), sb = summarize(r, 'b');
+    expect(sw.moves + sb.moves).toBe(4);
+    expect(sw.rating?.elo ?? 0).toBeGreaterThanOrEqual(0);
+  });
+  it('book moves do not count towards the rating estimate', () => {
+    const r = reviewGame(movesFrom(['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5']), [ev(['e2e4', cp(30)]), ev(['e7e5', cp(-30)]), ev(['g1f3', cp(30)]), ev(['b8c6', cp(-30)]), ev(['f1b5', cp(30)]), null]);
+    expect(r.every((x) => x.cls === 'book')).toBe(true);
+    expect(summarize(r, 'w').rating).toBeNull(); // nothing but theory: no skill information
   });
 });

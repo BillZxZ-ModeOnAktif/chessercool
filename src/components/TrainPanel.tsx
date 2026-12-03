@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { createTree } from '../../shared/chess/tree';
+import { createTree, mainline } from '../../shared/chess/tree';
 import { START_FEN } from '../../shared/chess/fen';
 import { TRAINING_PRESETS, presetById, strengthFor, type PresetId } from '../../shared/training';
 import { isTerminal } from '../lib/controller';
@@ -7,11 +7,16 @@ import { searchOnce, newTag } from '../lib/engineRun';
 import { useT } from '../lib/i18n';
 import { api } from '../lib/api';
 import { currentFen, useAppState, useDispatch } from '../lib/store';
+import { autoReview, liveStep } from '../lib/reviewRun';
+import { summarize } from '../../shared/review';
+import { reviewStore } from '../lib/trainStore';
 import { trainStore, useStore } from '../lib/trainStore';
 import { Icon } from './Icon';
 import { Select } from './ui';
 
 /** Right-hand panel of the "Train vs engine" screen: opponent level, colour, game controls and the engine's reply loop. */
+const mainlineLength = (tree: Parameters<typeof mainline>[0]) => mainline(tree).length;
+
 export function TrainPanel() {
   const t = useT();
   const d = useDispatch();
@@ -49,6 +54,30 @@ export function TrainPanel() {
       })
       .catch((e: Error) => trainStore.set({ thinking: false, error: e.message }));
   }, [engineToMove, tr.thinking, tr.gameId, tr.preset, fen, engineOk, d]);
+
+  // While it is the human's turn the engine is idle: use that time to evaluate the moves already played (one position at a time).
+  // The engine's own reply search supersedes this search, so the game never waits for the analysis.
+  const treeRef = useRef(s.tree); treeRef.current = s.tree;
+  const plies = s.tree.nodes[s.nodeId].parent === null ? 0 : mainlineLength(s.tree);
+  useEffect(() => {
+    if (!tr.playing || terminal || tr.thinking || engineToMove || !engineOk || node.parent === null) return;
+    let stop = false;
+    void (async () => { while (!stop && (await liveStep(treeRef.current))) { /* next position */ } })();
+    return () => { stop = true; };
+  }, [tr.playing, terminal, tr.thinking, engineToMove, engineOk, node.parent, plies, fen]);
+
+  // The game is over (checkmate, draw, resignation): rate it right away, no button needed, and show the review.
+  const autoFor = useRef(-1);
+  useEffect(() => {
+    const over = terminal || tr.over === 'resigned';
+    if (!over || autoFor.current === tr.gameId || tr.gameId === 0) return;
+    if (s.tree.nodes[0].children.length === 0) return;
+    autoFor.current = tr.gameId;
+    void api.engine.stop().catch(() => undefined);
+    trainStore.set({ playing: false, thinking: false });
+    autoReview(treeRef.current);
+    d({ type: 'view', view: 'review' });
+  }, [terminal, tr.over, tr.gameId, d, s.tree]);
 
   const start = () => {
     const side = tr.color === 'random' ? (Math.random() < 0.5 ? 'white' : 'black') : tr.color;
@@ -103,11 +132,34 @@ export function TrainPanel() {
         )}
       </div>
 
+      <LiveStats />
+
       {(terminal || tr.over === 'resigned' || (tr.playing && canReview)) && canReview && (
         <button className="btn mt-3" onClick={() => { void api.engine.stop().catch(() => undefined); trainStore.set({ playing: false, thinking: false }); d({ type: 'view', view: 'review' }); }} data-testid="train-review">
           <Icon name="eye" size={14} />{t('train_review')}
         </button>
       )}
     </aside>
+  );
+}
+
+/** Running accuracy and move counts of the game in progress, from the live analysis (hidden until the first moves are rated). */
+function LiveStats() {
+  const t = useT();
+  const rv = useStore(reviewStore);
+  if (!rv.live || !rv.reviews.length) return null;
+  const rows = ([['w', t('side_white')], ['b', t('side_black')]] as const).map(([c, label]) => ({ c, label, sm: summarize(rv.reviews, c) }));
+  const rated = rv.reviews.filter((r) => !r.unevaluated).length;
+  return (
+    <div className="mt-3 rounded-lg bg-panel2 p-3 text-xs" data-testid="live-stats">
+      <div className="mb-1 flex items-center justify-between text-[10px] uppercase tracking-wide text-faint"><span>{t('live_title')}</span><span>{rated}/{rv.reviews.length}</span></div>
+      {rows.map(({ c, label, sm }) => (
+        <div key={c} className="flex items-center gap-2 py-0.5">
+          <span className="w-14 text-mute">{label}</span>
+          <span className="mono w-14" data-testid={`live-acc-${c}`}>{sm.accuracy === null ? 'n/a' : `${sm.accuracy.toFixed(0)}%`}</span>
+          <span className="text-faint">{sm.counts.blunder} ?? · {sm.counts.mistake} ? · {sm.counts.brilliant + sm.counts.great} !</span>
+        </div>
+      ))}
+    </div>
   );
 }

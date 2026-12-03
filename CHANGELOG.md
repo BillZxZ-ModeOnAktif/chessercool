@@ -5,6 +5,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ## [1.0.1] - 2026-12-03
 
 - Move ratings like Chess.com: Brilliant, Great, Best, Excellent, Good, Book, Inaccuracy, Mistake, Miss, Blunder, with badges on the board and in the move list; opening book from the Lichess CC0 database. See `docs/RATINGS.md` for exactly what is and is not Chess.com's own numbers.
+- Automatic game review: when a Train game ends the review starts by itself (no button) and is saved (localStorage `cva.reviews`) so reopening the same game shows it instantly. During the game, positions are analysed in the background while the engine is idle; the final review reuses that cache.
+- New Game Review screen: header and status, totals (moves, brilliant, mistakes, blunders), per-side accuracy and *estimated rating* (internal ChessVisionAI estimate from average centipawn loss, labelled as such, with a range and "n/a" for samples that are too small), class counts, and a per-move card (eval before/after, best move, engine line, explanation).
 - Photo of a real board: 4/6-corner rectification (folding boards), calibration from the starting position, multi-photo fusion, correction learning. See `docs/PHOTO.md` for measured accuracy and limits.
 
 ## [1.0.0] - Unreleased

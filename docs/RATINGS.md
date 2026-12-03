@@ -24,3 +24,9 @@ The **Game review** screen rates every move with ten classes and shows a coloure
 
 ## Checked against a real engine
 `tests/engine.real.test.ts` reviews Morphy's *Opera Game* with the bundled Stockfish 19: the first three moves are Book and 16.Qb8+ (the queen sacrifice) is rated Brilliant; the final mating move is only "Best". Reviews are only as strong as the search depth you choose (default 12–14); at low depth, classes can shift.
+
+## Estimated rating and live analysis
+- **Estimated rating** = `3100 · e^(−0.01 · ACPL)` per side (a heuristic from Lichess forum discussions, **not validated** against real rating data). ACPL uses per-move centipawn loss capped at 400, book moves excluded. It is shown with a range, labelled "internal ChessVisionAI estimate", and is `n/a` when there are too few non-book moves. It is not FIDE or Chess.com rating.
+- **Live analysis** during a Train game uses the single engine instance only while it is idle (the human's turn); the engine's own move search takes priority. So the live numbers can lag, and the final review fills in whatever was not analysed. A second engine instance was deliberately not added.
+- *Miss* is shown as "Missed Win" in the UI.
+- Verified in headless Chrome with the real WASM Stockfish: a Train game resigned after four plies produced the review automatically (accuracy, per-class counts, badges on board and move list); an imported PGN review was restored after a page reload without re-running the analysis.

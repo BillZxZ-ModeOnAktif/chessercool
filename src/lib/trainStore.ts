@@ -44,12 +44,14 @@ export interface ReviewState {
   reviews: MoveReview[];
   practice: PracticePosition[];
   error: string | null;
+  /** True while the numbers come from the live analysis of a game in progress (not a finished review). */
+  live: boolean;
   /** The mistake currently being practised: the node before it, the node that was played, and the answer once given. */
   drill: { positionId: string; parent: number; mistakeNode: number; answer: { uci: string; grade: 'best' | 'good' | 'wrong' } | null } | null;
 }
 
 export const reviewStore = createStore<ReviewState>({
-  running: false, done: 0, total: 0, depth: 12, key: '', moves: [], evals: [], reviews: [], practice: [], error: null, drill: null,
+  running: false, done: 0, total: 0, depth: 12, key: '', moves: [], evals: [], reviews: [], practice: [], error: null, drill: null, live: false,
 });
 
 export function useStore<T extends object>(store: ReturnType<typeof createStore<T>>): T {

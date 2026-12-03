@@ -100,6 +100,8 @@ export interface MoveReview extends ReviewMoveInput {
   ply: number;
   bestUci: string | null;
   bestSan: string | null;
+  /** The engine's best continuation from the position before the move, in SAN (up to 6 plies). */
+  bestLine: string[];
   /** Evaluation before and after the move, both from White's point of view (null when the engine gave none). */
   evalBefore: Score | null;
   evalAfter: Score | null;
@@ -119,6 +121,18 @@ export interface MoveReview extends ReviewMoveInput {
 const whitePov = (s: Score, color: 'w' | 'b'): Score => (color === 'w' ? s : negate(s));
 const KEYS = new Set(['p', 'n', 'b', 'r', 'q']);
 const pk = (p: string | undefined): PieceKey | null => (p && KEYS.has(p) ? (p as PieceKey) : null);
+
+/** Turn a UCI principal variation into SAN, stopping at the first illegal move. */
+export function lineToSan(fen: string, pv: string[], max: number): string[] {
+  const out: string[] = [];
+  let cur = fen;
+  for (const u of pv.slice(0, max)) {
+    const info = applyUci(cur, u);
+    if (!info) break;
+    out.push(info.san); cur = info.fenAfter;
+  }
+  return out;
+}
 
 function sanOf(fen: string, uci: string | null | undefined): string | null {
   return uci ? applyUci(fen, uci)?.san ?? null : null;
@@ -222,7 +236,7 @@ export function reviewGame(moves: ReviewMoveInput[], evals: Array<PositionEval |
   moves.forEach((m, idx) => {
     const before = evals[idx];
     const after = evals[idx + 1] ?? null;
-    const base = { ...m, ply: idx + 1, bestUci: before?.lines[0]?.uci ?? null, bestSan: sanOf(m.fenBefore, before?.lines[0]?.uci), facts: [] as Fact[] };
+    const base = { ...m, ply: idx + 1, bestUci: before?.lines[0]?.uci ?? null, bestSan: sanOf(m.fenBefore, before?.lines[0]?.uci), bestLine: before ? lineToSan(m.fenBefore, before.lines[0].pv, 6) : [], facts: [] as Fact[] };
     if (!before) {
       out.push({ ...base, evalBefore: null, evalAfter: null, winLoss: 0, cpLoss: 0, accuracy: 100, cls: 'good', playedIsBest: false, expBefore: 0.5, expAfter: 0.5, unevaluated: true });
       return;
@@ -278,18 +292,55 @@ export function reviewGame(moves: ReviewMoveInput[], evals: Array<PositionEval |
   return out;
 }
 
-export interface SideSummary { moves: number; accuracy: number | null; counts: Record<MoveClass, number>; avgCpLoss: number | null }
+export interface RatingEstimate {
+  /** Rounded to 10. */
+  elo: number;
+  /** Plausible range; wide on purpose. */
+  low: number;
+  high: number;
+  /** Fewer moves than this make the estimate very uncertain. */
+  reliable: boolean;
+}
+
+const RATING_MIN_MOVES = 12;
+/** A single blunder cannot count for more than this many centipawns (as in published work on centipawn-loss metrics). */
+const CPL_CAP = 400;
+
+/**
+ * Internal ChessVisionAI performance estimate from the average centipawn loss of the moves actually played (book moves excluded),
+ * using the exponential relation 3100·e^(−0.01·ACPL) that is widely quoted in the Lichess community. It is a rough heuristic, not a
+ * validated rating model, not FIDE and not Chess.com: always shown with a range and a label.
+ */
+export function estimateRating(acpl: number | null, moves: number): RatingEstimate | null {
+  if (acpl === null || !Number.isFinite(acpl) || moves < 4) return null;
+  const elo = 3100 * Math.exp(-0.01 * acpl);
+  const reliable = moves >= RATING_MIN_MOVES;
+  const spread = reliable ? 200 : 400;
+  const clamp = (v: number) => Math.max(100, Math.min(3200, Math.round(v / 10) * 10));
+  return { elo: clamp(elo), low: clamp(elo - spread), high: clamp(elo + spread), reliable };
+}
+
+export interface SideSummary {
+  moves: number;
+  accuracy: number | null;
+  counts: Record<MoveClass, number>;
+  avgCpLoss: number | null;
+  rating: RatingEstimate | null;
+}
 
 export function summarize(reviews: MoveReview[], color: 'w' | 'b'): SideSummary {
   const mine = reviews.filter((r) => r.color === color && !r.unevaluated);
   const counts = Object.fromEntries(MOVE_CLASSES.map((c) => [c, 0])) as Record<MoveClass, number>;
   for (const r of mine) counts[r.cls]++;
   const n = mine.length;
+  const played = mine.filter((r) => r.cls !== 'book'); // theory says nothing about skill
+  const acpl = played.length ? played.reduce((a, r) => a + Math.min(CPL_CAP, r.cpLoss), 0) / played.length : null;
   return {
     moves: n,
     accuracy: n ? mine.reduce((a, r) => a + r.accuracy, 0) / n : null,
     counts,
     avgCpLoss: n ? mine.reduce((a, r) => a + r.cpLoss, 0) / n : null,
+    rating: estimateRating(acpl, played.length),
   };
 }
 

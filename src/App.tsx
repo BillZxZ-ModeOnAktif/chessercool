@@ -16,6 +16,7 @@ import { CapturePanel } from './components/dialogs/CapturePanel';
 import { Icon } from './components/Icon';
 import { TrainPanel } from './components/TrainPanel';
 import { gameForReview } from './lib/reviewRun';
+import type { ArrowSpec, SquareSpec } from './components/Overlay';
 import { CLASS_STYLE, ReviewPanel } from './components/ReviewPanel';
 import { trainStore, reviewStore, useStore } from './lib/trainStore';
 import { mainline } from '../shared/chess/tree';
@@ -71,6 +72,18 @@ function AnalysisView() {
   const topSide: 'w' | 'b' = s.orientation === 'white' ? 'b' : 'w';
   const terminal = isTerminal(fen);
   const gameKey = useMemo(() => gameForReview(s.tree).key, [s.tree]);
+  // Review screen: highlight the squares of the move being viewed in its class colour, and draw the engine's recommendation when it differs.
+  const reviewOverlay = useMemo(() => {
+    const none = { arrows: [] as ArrowSpec[], squares: [] as SquareSpec[] };
+    if (view !== 'review' || !node.uci || rv.key !== gameKey) return none;
+    const r = rv.reviews.find((x) => x.nodeId === s.nodeId);
+    if (!r || r.unevaluated) return none;
+    const c = CLASS_STYLE[r.cls].color;
+    const squares: SquareSpec[] = [{ square: node.uci.slice(0, 2), color: c, opacity: 0.3 }, { square: node.uci.slice(2, 4), color: c, opacity: 0.45 }];
+    const arrows: ArrowSpec[] = [];
+    if (r.bestUci && !r.playedIsBest) arrows.push({ from: r.bestUci.slice(0, 2), to: r.bestUci.slice(2, 4), color: o.bestColor, opacity: 0.85, width: 0.16 });
+    return { arrows, squares };
+  }, [view, node.uci, rv.key, rv.reviews, gameKey, s.nodeId, o.bestColor]);
   // Chess.com-style badge on the destination square of the move being viewed, once a review has been run for this game.
   const badges = useMemo(() => {
     if (view === 'train' || !node.uci || rv.key !== gameKey) return [];
@@ -101,7 +114,7 @@ function AnalysisView() {
             <div className="min-w-0 flex-1">
               <CapturedRow fen={fen} side={topSide} show={o.showCaptured} />
               <Board fen={fen} orientation={s.orientation} lastMove={lastMove} overlay={o} boardTheme={s.settings!.ui.boardTheme}
-                arrows={view === 'analysis' && (o.showArrows || o.showThreats) ? overlay.arrows : []} squares={view === 'analysis' ? overlay.squares : []}
+                arrows={view === 'analysis' ? ((o.showArrows || o.showThreats) ? overlay.arrows : []) : reviewOverlay.arrows} squares={view === 'analysis' ? overlay.squares : reviewOverlay.squares}
                 badges={badges}
                 interactive={view !== 'train' || (tr.playing && !terminal)} movableColor={view === 'train' ? tr.side : undefined}
                 onMove={(from, to, promotion) => d({ type: 'playMove', from, to, promotion })} />
