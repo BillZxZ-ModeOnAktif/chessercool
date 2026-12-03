@@ -11,6 +11,7 @@ import { Toasts, UpdateBanner } from './components/Banners';
 import { FenDialog } from './components/dialogs/FenDialog';
 import { PgnDialog } from './components/dialogs/PgnDialog';
 import { ShotDialog } from './components/dialogs/ShotDialog';
+import { PhotoDialog } from './components/dialogs/PhotoDialog';
 import { CapturePanel } from './components/dialogs/CapturePanel';
 import { Icon } from './components/Icon';
 import { TrainPanel } from './components/TrainPanel';
@@ -37,6 +38,7 @@ export function App() {
       {s.dialog === 'fen' && <FenDialog />}
       {s.dialog === 'pgn' && <PgnDialog />}
       {s.dialog === 'shot' && <ShotDialog />}
+      {s.dialog === 'photo' && <PhotoDialog />}
       {s.dialog === 'capture' && <CapturePanel />}
       <Toasts />
       <span className="sr-only">{t('appName')}</span>

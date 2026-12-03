@@ -2,6 +2,10 @@
 
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- Photo of a real board: 4/6-corner rectification (folding boards), calibration from the starting position, multi-photo fusion, correction learning. See `docs/PHOTO.md` for measured accuracy and limits.
+
 ## [1.0.0] - Unreleased
 
 First version. See [docs/STATUS.md](docs/STATUS.md) for what has and has not been verified.

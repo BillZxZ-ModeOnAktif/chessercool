@@ -4,7 +4,7 @@ import type { PgnHeaders } from '../../shared/chess/pgn';
 import { addLine, addMove, createTree, deleteSubtree, promoteToMain, type MoveTree } from '../../shared/chess/tree';
 import type { AnalysisResult, AnalysisUpdate, AppInfo, AppSettings, EngineStatus, HistoryEntry, Score, UpdateEvent } from '../../shared/types';
 
-export type DialogKind = null | 'fen' | 'pgn' | 'shot' | 'capture';
+export type DialogKind = null | 'fen' | 'pgn' | 'shot' | 'photo' | 'capture';
 export type ViewKind = 'analysis' | 'settings' | 'train' | 'review';
 
 export interface UpdateInfo {

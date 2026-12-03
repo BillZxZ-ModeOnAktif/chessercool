@@ -25,6 +25,7 @@ export function Sidebar() {
       {item('file', t('nav_pgn'), open('pgn'), false, 'nav-pgn')}
       {item('keyboard', t('nav_fen'), open('fen'), false, 'nav-fen')}
       {item('camera', t('nav_screenshot'), open('shot'), false, 'nav-shot')}
+      {item('camera', t('nav_photo'), open('photo'), false, 'nav-photo')}
       {item('eye', t('nav_capture'), open('capture'), false, 'nav-capture')}
       <div className="mt-4 flex items-center justify-between px-3 text-[11px] max-md:hidden uppercase tracking-wide text-faint">
         <span>{t('recent')}</span>
