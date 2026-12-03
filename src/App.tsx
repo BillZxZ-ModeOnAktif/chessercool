@@ -15,7 +15,7 @@ import { PhotoDialog } from './components/dialogs/PhotoDialog';
 import { CapturePanel } from './components/dialogs/CapturePanel';
 import { Icon } from './components/Icon';
 import { TrainPanel } from './components/TrainPanel';
-import { gameForReview } from './lib/reviewRun';
+import { gameForReview, restoreReview } from './lib/reviewRun';
 import type { ArrowSpec, SquareSpec } from './components/Overlay';
 import { CLASS_STYLE, ReviewPanel } from './components/ReviewPanel';
 import { trainStore, reviewStore, useStore } from './lib/trainStore';
@@ -72,6 +72,10 @@ function AnalysisView() {
   const topSide: 'w' | 'b' = s.orientation === 'white' ? 'b' : 'w';
   const terminal = isTerminal(fen);
   const gameKey = useMemo(() => gameForReview(s.tree).key, [s.tree]);
+  // A game that was reviewed before shows its saved review at once (no engine needed); importing a PGN starts the review (PgnDialog).
+  useEffect(() => {
+    if (view !== 'train') restoreReview(s.tree);
+  }, [view, gameKey, s.tree]);
   // Review screen: highlight the squares of the move being viewed in its class colour, and draw the engine's recommendation when it differs.
   const reviewOverlay = useMemo(() => {
     const none = { arrows: [] as ArrowSpec[], squares: [] as SquareSpec[] };

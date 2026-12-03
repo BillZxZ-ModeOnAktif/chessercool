@@ -87,7 +87,8 @@ export async function runReview(tree: MoveTree, depth: number): Promise<void> {
       const hit = cached(fens[i], depth);
       if (hit) { evals.push(hit.ev); reviewStore.set({ done: i + 1 }); continue; }
       const r = await searchOnce({ fen: fens[i], depth, multiPv: 3, purpose: 'review', tag: newTag('review') });
-      if (token !== runToken || r.cancelled) return;
+      if (token !== runToken) return;
+      if (r.cancelled) { reviewStore.set({ running: false, error: 'The analysis was interrupted by another search. Press Analyse game to continue.' }); return; }
       const ev = evalFromLines(r.lines, r.depth);
       evalCache.set(fens[i], { ev, depth });
       evals.push(ev);

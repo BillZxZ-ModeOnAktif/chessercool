@@ -2,6 +2,12 @@
 
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.2] - 2026-12-03
+
+- Importing a PGN now opens Game review and analyses the game automatically; the move ratings and badges then also show in the Analysis move list and on the board. Previously badges only appeared after a Train game or after pressing "Analyse game".
+- Fixed: the automatic review could hang on the first position, because switching to the review screen stopped the engine search the review had just started.
+- A review search interrupted by another search now shows a message instead of staying on "Analysing" forever.
+
 ## [1.0.1] - 2026-12-03
 
 - Move ratings like Chess.com: Brilliant, Great, Best, Excellent, Good, Book, Inaccuracy, Mistake, Miss, Blunder, with badges on the board and in the move list; opening book from the Lichess CC0 database. See `docs/RATINGS.md` for exactly what is and is not Chess.com's own numbers.

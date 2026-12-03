@@ -6,6 +6,7 @@ import { exportPgn } from '../../shared/chess/pgn';
 import { continuation } from '../../shared/chess/tree';
 import type { AnalysisRequest, AnalysisResult } from '../../shared/types';
 import { api } from './api';
+import { reviewStore } from './trainStore';
 import { currentFen, type Action, type AppState } from './store';
 
 /** Finished depth-limited searches, keyed by position + search settings: revisiting a position costs nothing. */
@@ -91,7 +92,7 @@ export function useController(state: AppState, dispatch: (a: Action) => void): v
     // Training and review drive the engine themselves; auto-analysis would cancel their searches.
     const viewChanged = lastView.current !== s.view;
     lastView.current = s.view;
-    if (s.view === 'train' || s.view === 'review') { if (viewChanged) api.engine.stop().catch(() => undefined); return; }
+    if (s.view === 'train' || s.view === 'review') { if (viewChanged && !reviewStore.get().running) api.engine.stop().catch(() => undefined); return; }
     if (s.alt.running) return;
     dispatch({ type: 'threat', threat: null });
     const key = searchKey(fen, s.settings);

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { looksLikePgn, parsePgn } from '../../../shared/chess/pgn';
 import { api } from '../../lib/api';
 import { loadGame, toast } from '../../lib/actions';
+import { autoReview } from '../../lib/reviewRun';
 import { useT } from '../../lib/i18n';
 import { useDispatch } from '../../lib/store';
 import { Icon } from '../Icon';
@@ -26,6 +27,7 @@ export function PgnDialog() {
     const g = parsed?.games[pick];
     if (!g) return;
     await loadGame(d, g, name);
+    if (g.tree.nodes[0].children.length) { await api.engine.stop().catch(() => undefined); autoReview(g.tree); d({ type: 'view', view: 'review' }); }
     toast(d, 'good', t('loaded_pgn'));
     close();
   };
